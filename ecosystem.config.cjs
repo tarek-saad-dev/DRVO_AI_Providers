@@ -13,7 +13,7 @@ module.exports = {
       max_memory_restart: '1500M',
       env: {
         NODE_ENV: 'production',
-        PORT: 3000,
+        PORT: 3055,
         HOST: '127.0.0.1',
         PLAYWRIGHT_HEADLESS: 'false',
         MAX_CONCURRENT_JOBS: 2

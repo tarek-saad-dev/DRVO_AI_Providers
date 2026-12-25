@@ -34,5 +34,5 @@ echo ">>> Starting service with PM2 under xvfb-run..."
 pm2 start ecosystem.config.cjs
 pm2 save
 
-echo ">>> Done! Service is running on http://127.0.0.1:3000"
-echo ">>> In CloudPanel, create a Reverse Proxy site pointing your domain to http://127.0.0.1:3000"
+echo ">>> Done! Service is running on http://127.0.0.1:3055"
+echo ">>> In CloudPanel, create a Reverse Proxy site pointing your domain to http://127.0.0.1:3055"
