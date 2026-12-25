@@ -5,6 +5,8 @@ module.exports = {
       script: 'xvfb-run',
       args: '--auto-servernum --server-args="-screen 0 1280x800x24" node src/server.js',
       cwd: __dirname,
+      exec_mode: 'fork',
+      interpreter: 'none',
       instances: 1,
       autorestart: true,
       watch: false,
