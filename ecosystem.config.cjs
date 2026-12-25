@@ -2,8 +2,8 @@ module.exports = {
   apps: [
     {
       name: 'drvo-ai-providers',
-      script: 'xvfb-run',
-      args: '--auto-servernum --server-args="-screen 0 1280x800x24" node src/server.js',
+      script: 'bash',
+      args: 'scripts/start-xvfb.sh',
       cwd: __dirname,
       exec_mode: 'fork',
       interpreter: 'none',
