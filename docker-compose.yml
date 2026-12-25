@@ -1,0 +1,15 @@
+services:
+  drvo-ai-providers:
+    build: .
+    container_name: drvo-ai-providers
+    restart: unless-stopped
+    shm_size: '1gb'
+    ports:
+      - '127.0.0.1:3000:3000'
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      PLAYWRIGHT_HEADLESS: 'false'

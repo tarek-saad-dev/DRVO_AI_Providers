@@ -1,0 +1,24 @@
+{
+  "name": "drvo-ai-providers",
+  "version": "1.0.0",
+  "description": "DRVO AI Providers Backend API (Playwright browser-automation providers starting with ChatGPT logged-out text & vision)",
+  "main": "src/server.js",
+  "type": "module",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "start:xvfb": "xvfb-run --auto-servernum --server-args='-screen 0 1280x800x24' node src/server.js",
+    "check": "node --check src/server.js && node --check src/app.js && node --check src/providers/chatgpt/chatgpt.service.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "morgan": "^1.10.0",
+    "multer": "^2.5.0",
+    "playwright": "^1.52.0"
+  }
+}

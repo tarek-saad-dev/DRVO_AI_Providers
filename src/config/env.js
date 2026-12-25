@@ -1,0 +1,22 @@
+import 'dotenv/config';
+
+function parseBool(value, fallback) {
+  if (value === undefined || value === null || value === '') return fallback;
+  return String(value).toLowerCase() === 'true';
+}
+
+function parseIntSafe(value, fallback) {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export const env = {
+  port: parseIntSafe(process.env.PORT, 3000),
+  host: process.env.HOST || '0.0.0.0',
+  nodeEnv: process.env.NODE_ENV || 'development',
+  playwrightHeadless: parseBool(process.env.PLAYWRIGHT_HEADLESS, false),
+  defaultTimeoutMs: parseIntSafe(process.env.DEFAULT_TIMEOUT_MS, 45000),
+  maxConcurrentJobs: parseIntSafe(process.env.MAX_CONCURRENT_JOBS, 2),
+  maxImageSizeMb: parseIntSafe(process.env.MAX_IMAGE_SIZE_MB, 20),
+  jsonBodyLimit: process.env.JSON_BODY_LIMIT || '25mb'
+};
