@@ -8,7 +8,10 @@ import {
   runDeepSeekPrompt
 } from '../providers/deepseek/deepseek.service.js';
 import { runDuckAiPrompt } from '../providers/duckai/duckai.service.js';
+import { runGrepKitPrompt } from '../providers/grepkit/grepkit.service.js';
+import { runIaskPrompt } from '../providers/iask/iask.service.js';
 import { runLumoPrompt } from '../providers/lumo/lumo.service.js';
+import { runPlaiPrompt } from '../providers/plai/plai.service.js';
 import { runZaiPrompt } from '../providers/zai/zai.service.js';
 
 const router = Router();
@@ -19,12 +22,6 @@ const PROVIDERS = {
     supportsImages: true,
     isAvailable: () => true,
     run: runChatGptPrompt
-  },
-  duckai: {
-    name: 'duckai',
-    supportsImages: true,
-    isAvailable: () => true,
-    run: runDuckAiPrompt
   },
   zai: {
     name: 'zai',
@@ -44,11 +41,35 @@ const PROVIDERS = {
     isAvailable: () => isDeepSeekSessionConfigured(),
     run: runDeepSeekPrompt
   },
+  grepkit: {
+    name: 'grepkit',
+    supportsImages: true,
+    isAvailable: () => true,
+    run: runGrepKitPrompt
+  },
+  plai: {
+    name: 'plai',
+    supportsImages: false,
+    isAvailable: () => true,
+    run: runPlaiPrompt
+  },
+  iask: {
+    name: 'iask',
+    supportsImages: false,
+    isAvailable: () => true,
+    run: runIaskPrompt
+  },
   deepai: {
     name: 'deepai',
     supportsImages: false,
     isAvailable: () => true,
     run: runDeepAiPrompt
+  },
+  duckai: {
+    name: 'duckai',
+    supportsImages: true,
+    isAvailable: () => true,
+    run: runDuckAiPrompt
   }
 };
 

@@ -9,7 +9,7 @@ router.get('/', (_req, res) => {
   res.json({
     service: 'DRVO_AI_Providers',
     status: 'running',
-    providers: ['chatgpt', 'duckai', 'zai', 'lumo', 'deepseek', 'deepai'],
+    providers: ['chatgpt', 'zai', 'lumo', 'deepseek', 'grepkit', 'plai', 'iask', 'deepai', 'duckai'],
     fallbackOrder: env.fallbackOrder,
     endpoints: {
       playground: 'GET /playground',
@@ -17,11 +17,14 @@ router.get('/', (_req, res) => {
       providers: 'GET /api/v1/providers',
       unifiedChat: 'POST /api/v1/chat',
       chatgptChat: 'POST /api/v1/chatgpt/chat',
-      duckaiChat: 'POST /api/v1/duckai/chat',
       zaiChat: 'POST /api/v1/zai/chat',
       lumoChat: 'POST /api/v1/lumo/chat',
       deepseekChat: 'POST /api/v1/deepseek/chat',
-      deepaiChat: 'POST /api/v1/deepai/chat'
+      grepkitChat: 'POST /api/v1/grepkit/chat',
+      plaiChat: 'POST /api/v1/plai/chat',
+      iaskChat: 'POST /api/v1/iask/chat',
+      deepaiChat: 'POST /api/v1/deepai/chat',
+      duckaiChat: 'POST /api/v1/duckai/chat'
     }
   });
 });
