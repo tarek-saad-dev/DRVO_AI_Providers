@@ -1,16 +1,24 @@
-# ChatGPT Provider API — Frontend Guide
+# DRVO AI Providers — Frontend Guide
 
-**Endpoint:** `POST https://ai-providers.drvotech.com/api/v1/chatgpt/chat`  
+**Base URL:** `https://ai-providers.drvotech.com`  
 **CORS:** Enabled (`*`)  
 **Auth:** None required  
-**Max Image Size:** `20 MB` (`multipart/form-data`) / `25 MB` (JSON Base64)
+**Max Upload Size:** `20 MB` (`multipart/form-data`) / `25 MB` (JSON Base64)
+
+## Available Chat Endpoints
+
+- **ChatGPT:** `POST https://ai-providers.drvotech.com/api/v1/chatgpt/chat`
+- **DeepSeek:** `POST https://ai-providers.drvotech.com/api/v1/deepseek/chat`
+
+Both providers share the **exact same request & response format** below.
 
 ---
 
 ## 1. Send Text Only (`application/json`)
 
 ```js
-const res = await fetch('https://ai-providers.drvotech.com/api/v1/chatgpt/chat', {
+// Replace "chatgpt" with "deepseek" to use DeepSeek
+const res = await fetch('https://ai-providers.drvotech.com/api/v1/deepseek/chat', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
@@ -28,7 +36,7 @@ if (data.ok) {
 
 ---
 
-## 2. Send Text + Image (`multipart/form-data`)
+## 2. Send Text + Image/File (`multipart/form-data`)
 
 > **Important:** Do **not** set a `Content-Type` header manually when using `FormData` — the browser sets the multipart boundary automatically.
 
@@ -55,7 +63,7 @@ if (data.ok) {
 ## 3. Send Image as Base64 (`application/json`)
 
 ```js
-const res = await fetch('https://ai-providers.drvotech.com/api/v1/chatgpt/chat', {
+const res = await fetch('https://ai-providers.drvotech.com/api/v1/deepseek/chat', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
@@ -74,8 +82,8 @@ console.log(data.reply);
 
 | Field | Type | Required | Description |
 | :--- | :--- | :---: | :--- |
-| `message` | `string` | Conditional* | Prompt text to send to ChatGPT |
-| `image` | `File` | Conditional* | Image file (when using `multipart/form-data`) |
+| `message` | `string` | Conditional* | Prompt text |
+| `image` | `File` | Conditional* | Image/file (when using `multipart/form-data`) |
 | `imageBase64` | `string` | Conditional* | Base64 string or Data URI (`data:image/png;base64,...`) |
 | `timeoutMs` | `number` | No | Max wait time in ms (default: `45000`) |
 
@@ -90,21 +98,20 @@ console.log(data.reply);
 ```json
 {
   "ok": true,
-  "provider": "chatgpt",
+  "provider": "deepseek",
   "submitted": true,
   "steps": [
-    { "action": "navigate", "target": "https://chatgpt.com/" },
-    { "action": "upload_image", "selector": "input[type=\"file\"]#octane-mobile-composer-files-input", "file": "photo.png" },
-    { "action": "click", "selector": "#mobile-composer-prompt" },
-    { "action": "type", "selector": "#mobile-composer-prompt", "value": "اشرحلي الصورة دي" },
-    { "action": "click", "selector": "button[data-composer-submit]" },
-    { "action": "read_reply", "selector": "li[data-message-role=\"assistant\"][data-message-complete] [data-assistant-markdown-root]" }
+    { "action": "navigate", "target": "https://chat.deepseek.com/" },
+    { "action": "click", "selector": "textarea[placeholder=\"Message DeepSeek\"]" },
+    { "action": "type", "selector": "textarea[placeholder=\"Message DeepSeek\"]", "value": "Hello" },
+    { "action": "click", "selector": "div[role=\"button\"].ds-button--primary.ds-button--circle" },
+    { "action": "read_reply", "selector": "div.ds-markdown.ds-assistant-message-main-content" }
   ],
-  "reply": "نص الرد من ChatGPT"
+  "reply": "أهلاً وسهلاً!"
 }
 ```
 
-### Error (`400` / `502` / `503` / `500`)
+### Error (`400` / `401` / `502` / `503` / `500`)
 
 ```json
 {
@@ -118,4 +125,4 @@ console.log(data.reply);
 ## Frontend Notes
 
 - **Response Time:** Requests typically take **10–35 seconds** (especially with image uploads). Show a loading state and avoid short client-side timeouts (use at least `90000ms` if using Axios).
-- **Concurrency:** Requests are queued server-side (`maxConcurrent: 2`) to keep the server stable.
+- **Concurrency:** Requests are queued server-side (`maxConcurrent: 2` per provider) to keep the server stable.

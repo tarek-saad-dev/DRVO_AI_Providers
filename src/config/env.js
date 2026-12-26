@@ -18,5 +18,9 @@ export const env = {
   defaultTimeoutMs: parseIntSafe(process.env.DEFAULT_TIMEOUT_MS, 45000),
   maxConcurrentJobs: parseIntSafe(process.env.MAX_CONCURRENT_JOBS, 2),
   maxImageSizeMb: parseIntSafe(process.env.MAX_IMAGE_SIZE_MB, 20),
-  jsonBodyLimit: process.env.JSON_BODY_LIMIT || '25mb'
+  jsonBodyLimit: process.env.JSON_BODY_LIMIT || '25mb',
+  deepseekSessionPath: process.env.DEEPSEEK_SESSION_PATH || 'data/deepseek-session.json',
+  deepseekSessionBase64: process.env.DEEPSEEK_SESSION_BASE64 || '',
+  deepseekEmail: process.env.DEEPSEEK_EMAIL || '',
+  deepseekPassword: process.env.DEEPSEEK_PASSWORD || ''
 };
