@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DRVO AI Providers — Playground</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #121826;
+      --panel-2: #192235;
+      --border: #26324a;
+      --text: #e6edf7;
+      --muted: #93a4c3;
+      --accent: #6366f1;
+      --accent-hover: #4f46e5;
+      --green: #22c55e;
+      --red: #ef4444;
+      --amber: #f59e0b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 17px;
+      direction: ltr;
+    }
+
+    .brand-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+
+    .status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      direction: ltr;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+    }
+    .dot.ok { background: var(--green); }
+    .dot.off { background: var(--red); }
+
+    main {
+      max-width: 980px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 18px 16px 24px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .controls {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .provider-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      direction: ltr;
+    }
+
+    .provider-btn {
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 7px 13px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      transition: 0.15s;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .provider-btn:hover { border-color: var(--accent); color: var(--text); }
+    .provider-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .provider-btn.unavailable { opacity: 0.45; }
+
+    .actions-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-secondary {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 7px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .btn-secondary:hover { border-color: var(--accent); }
+
+    .chat-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      flex: 1;
+      min-height: 360px;
+      max-height: 58vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .empty-state {
+      margin: auto;
+      text-align: center;
+      color: var(--muted);
+      line-height: 1.8;
+      font-size: 14px;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 88%;
+      padding: 12px 14px;
+      border-radius: 14px;
+      line-height: 1.65;
+      font-size: 14px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg.user {
+      align-self: flex-start;
+      background: #1e293b;
+      border: 1px solid #334155;
+    }
+
+    .msg.assistant {
+      align-self: flex-end;
+      background: #131c2e;
+      border: 1px solid var(--border);
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .msg.error {
+      border-color: var(--red);
+      background: rgba(239, 68, 68, 0.08);
+    }
+
+    .msg-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--muted);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+      padding-bottom: 6px;
+      margin-bottom: 4px;
+      direction: ltr;
+    }
+
+    .badge {
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 11px;
+      background: rgba(99, 102, 241, 0.2);
+      color: #a5b4fc;
+      text-transform: uppercase;
+    }
+
+    .badge.err {
+      background: rgba(239, 68, 68, 0.2);
+      color: #fca5a5;
+    }
+
+    .msg img.thumb {
+      max-width: 220px;
+      max-height: 160px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      margin-top: 4px;
+    }
+
+    details {
+      margin-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.06);
+      padding-top: 6px;
+      direction: ltr;
+      text-align: left;
+    }
+
+    summary {
+      cursor: pointer;
+      font-size: 12px;
+      color: var(--muted);
+      user-select: none;
+    }
+
+    pre {
+      margin-top: 8px;
+      background: #090d14;
+      padding: 10px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 12px;
+      color: #cbd5e1;
+    }
+
+    .composer {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .preview-row {
+      display: none;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel-2);
+      padding: 8px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .preview-row.show { display: flex; }
+    .preview-row img {
+      width: 48px;
+      height: 48px;
+      object-fit: cover;
+      border-radius: 8px;
+    }
+
+    .input-row {
+      display: flex;
+      gap: 10px;
+      align-items: flex-end;
+    }
+
+    textarea {
+      flex: 1;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-family: inherit;
+      resize: vertical;
+      min-height: 52px;
+      max-height: 160px;
+      outline: none;
+    }
+
+    textarea:focus { border-color: var(--accent); }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 12px 18px;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: 0.15s;
+    }
+
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .btn-all {
+      background: #0f766e;
+      color: #fff;
+      border: none;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-all:hover { background: #115e59; }
+    .btn-all:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .icon-btn {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 12px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    .icon-btn:hover { border-color: var(--accent); }
+
+    .copy-btn {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 2px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 11px;
+    }
+    .copy-btn:hover { color: var(--text); border-color: var(--accent); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>DRVO AI Providers Playground</span>
+    </div>
+    <div class="status-bar" id="statusBar">
+      <span class="pill">Loading status...</span>
+    </div>
+  </header>
+
+  <main>
+    <section class="controls">
+      <div class="provider-tabs" id="providerTabs">
+        <button class="provider-btn active" data-provider="auto">⚡ auto (fallback)</button>
+        <button class="provider-btn" data-provider="chatgpt">ChatGPT</button>
+        <button class="provider-btn" data-provider="zai">Z.ai (GLM)</button>
+        <button class="provider-btn" data-provider="deepseek">DeepSeek</button>
+        <button class="provider-btn" data-provider="deepai">DeepAI</button>
+      </div>
+      <div class="actions-right">
+        <button class="btn-secondary" id="refreshBtn">تحديث الحالة</button>
+        <button class="btn-secondary" id="clearBtn">مسح الشات</button>
+      </div>
+    </section>
+
+    <section class="chat-box" id="chatBox">
+      <div class="empty-state" id="emptyState">
+        اختر الـ Provider فوق (أو سيبها على <b>auto</b>)، اكتب رسالتك أو ارفع صورة وجرّب مباشرة!<br />
+        تقدر كمان تضغط <b>«جرّب على الكل»</b> لمقارنة رد وسرعة كل الـ Providers المتاحة.
+      </div>
+    </section>
+
+    <section class="composer">
+      <div class="preview-row" id="previewRow">
+        <img id="previewImg" alt="preview" />
+        <span id="previewName" style="font-size:13px; color:var(--muted); flex:1; direction:ltr;"></span>
+        <button class="btn-secondary" id="removeFileBtn">إزالة</button>
+      </div>
+
+      <div class="input-row">
+        <input type="file" id="fileInput" accept="image/*,.pdf,.txt,.md" hidden />
+        <button class="icon-btn" id="attachBtn" title="إرفاق صورة أو ملف">📎</button>
+        <textarea id="promptInput" placeholder="اكتب رسالتك هنا... (Enter للإرسال، Shift+Enter لسطر جديد)"></textarea>
+        <button class="btn-all" id="sendAllBtn" title="إرسال لكل الـ Providers المتاحة ومقارنة الردود">جرّب على الكل</button>
+        <button class="btn-primary" id="sendBtn">إرسال</button>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const state = {
+      selectedProvider: 'auto',
+      availableProviders: ['chatgpt', 'zai', 'deepai'],
+      file: null,
+      busy: false
+    };
+
+    const statusBar = document.getElementById('statusBar');
+    const providerTabs = document.getElementById('providerTabs');
+    const chatBox = document.getElementById('chatBox');
+    const emptyState = document.getElementById('emptyState');
+    const promptInput = document.getElementById('promptInput');
+    const fileInput = document.getElementById('fileInput');
+    const attachBtn = document.getElementById('attachBtn');
+    const previewRow = document.getElementById('previewRow');
+    const previewImg = document.getElementById('previewImg');
+    const previewName = document.getElementById('previewName');
+    const removeFileBtn = document.getElementById('removeFileBtn');
+    const sendBtn = document.getElementById('sendBtn');
+    const sendAllBtn = document.getElementById('sendAllBtn');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const clearBtn = document.getElementById('clearBtn');
+
+    async function loadStatus() {
+      try {
+        const [health, prov] = await Promise.all([
+          fetch('/health').then((r) => r.json()),
+          fetch('/api/v1/providers').then((r) => r.json())
+        ]);
+
+        state.availableProviders = (prov.providers || [])
+          .filter((p) => p.available)
+          .map((p) => p.name);
+
+        const q = health.queue || {};
+        statusBar.innerHTML = [
+          `<span class="pill"><span class="dot ok"></span>Queue: ${q.active ?? 0}/${q.maxConcurrent ?? '?'} (waiting: ${q.queued ?? 0})</span>`,
+          ...(prov.providers || []).map(
+            (p) =>
+              `<span class="pill"><span class="dot ${p.available ? 'ok' : 'off'}"></span>${p.name}</span>`
+          )
+        ].join('');
+
+        providerTabs.querySelectorAll('.provider-btn').forEach((btn) => {
+          const name = btn.dataset.provider;
+          if (name === 'auto') return;
+          const isAvail = state.availableProviders.includes(name);
+          btn.classList.toggle('unavailable', !isAvail);
+          btn.title = isAvail ? 'Available' : 'Not configured (missing session)';
+        });
+      } catch (err) {
+        statusBar.innerHTML = `<span class="pill"><span class="dot off"></span>Server unreachable</span>`;
+      }
+    }
+
+    providerTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('.provider-btn');
+      if (!btn) return;
+      providerTabs.querySelectorAll('.provider-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.selectedProvider = btn.dataset.provider;
+    });
+
+    attachBtn.addEventListener('click', () => fileInput.click());
+
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files?.[0];
+      if (!file) return;
+      state.file = file;
+      previewName.textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      if (file.type.startsWith('image/')) {
+        previewImg.src = URL.createObjectURL(file);
+        previewImg.style.display = 'block';
+      } else {
+        previewImg.style.display = 'none';
+      }
+      previewRow.classList.add('show');
+    });
+
+    function clearFile() {
+      state.file = null;
+      fileInput.value = '';
+      previewRow.classList.remove('show');
+      previewImg.src = '';
+    }
+
+    removeFileBtn.addEventListener('click', clearFile);
+
+    clearBtn.addEventListener('click', () => {
+      chatBox.innerHTML = '';
+      chatBox.appendChild(emptyState);
+      emptyState.style.display = 'block';
+    });
+
+    refreshBtn.addEventListener('click', loadStatus);
+
+    function appendUserMessage(text, file) {
+      emptyState.style.display = 'none';
+      const el = document.createElement('div');
+      el.className = 'msg user';
+      const content = document.createElement('div');
+      content.textContent = text || '(صورة فقط)';
+      el.appendChild(content);
+
+      if (file && file.type.startsWith('image/')) {
+        const img = document.createElement('img');
+        img.className = 'thumb';
+        img.src = URL.createObjectURL(file);
+        el.appendChild(img);
+      } else if (file) {
+        const tag = document.createElement('div');
+        tag.style.fontSize = '12px';
+        tag.style.color = 'var(--muted)';
+        tag.textContent = `📎 ${file.name}`;
+        el.appendChild(tag);
+      }
+
+      chatBox.appendChild(el);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function createLoadingCard(label) {
+      const el = document.createElement('div');
+      el.className = 'msg assistant';
+      el.innerHTML = `
+        <div class="msg-meta">
+          <span class="badge">${label}</span>
+          <span>جاري انتظار الرد... ⏳</span>
+        </div>
+        <div style="color:var(--muted)">يتم فتح المتصفح وإرسال الطلب...</div>
+      `;
+      chatBox.appendChild(el);
+      chatBox.scrollTop = chatBox.scrollHeight;
+      return el;
+    }
+
+    function renderResponseCard(card, providerLabel, httpStatus, data, elapsedSec) {
+      const isOk = Boolean(data?.ok);
+      card.className = `msg assistant${isOk ? '' : ' error'}`;
+
+      const replyText = isOk
+        ? data.reply || data.warning || '(تم الإرسال بدون رد نصي)'
+        : data?.error || `HTTP ${httpStatus} Error`;
+
+      const usedProvider = data?.provider || providerLabel;
+
+      card.innerHTML = `
+        <div class="msg-meta">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="badge ${isOk ? '' : 'err'}">${usedProvider}</span>
+            <span>HTTP ${httpStatus}</span>
+            <span>⏱ ${elapsedSec}s</span>
+          </div>
+          <button class="copy-btn">Copy</button>
+        </div>
+        <div class="reply-body"></div>
+        <details>
+          <summary>عرض DOM Steps & Raw JSON</summary>
+          <pre></pre>
+        </details>
+      `;
+
+      card.querySelector('.reply-body').textContent = replyText;
+      card.querySelector('pre').textContent = JSON.stringify(data, null, 2);
+      card.querySelector('.copy-btn').addEventListener('click', (e) => {
+        navigator.clipboard.writeText(replyText);
+        e.target.textContent = 'Copied!';
+        setTimeout(() => (e.target.textContent = 'Copy'), 1500);
+      });
+
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    async function callProvider(provider, message, file) {
+      const started = performance.now();
+      const card = createLoadingCard(provider);
+
+      try {
+        let res;
+        if (file) {
+          const form = new FormData();
+          form.append('provider', provider);
+          if (message) form.append('message', message);
+          form.append('image', file);
+          res = await fetch('/api/v1/chat', { method: 'POST', body: form });
+        } else {
+          res = await fetch('/api/v1/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ provider, message })
+          });
+        }
+
+        const data = await res.json().catch(() => ({ ok: false, error: 'Invalid JSON response' }));
+        const elapsed = ((performance.now() - started) / 1000).toFixed(1);
+        renderResponseCard(card, provider, res.status, data, elapsed);
+      } catch (err) {
+        const elapsed = ((performance.now() - started) / 1000).toFixed(1);
+        renderResponseCard(card, provider, 0, { ok: false, error: err.message }, elapsed);
+      } finally {
+        loadStatus();
+      }
+    }
+
+    function setBusy(v) {
+      state.busy = v;
+      sendBtn.disabled = v;
+      sendAllBtn.disabled = v;
+    }
+
+    async function handleSend(all = false) {
+      if (state.busy) return;
+      const message = promptInput.value.trim();
+      const file = state.file;
+      if (!message && !file) return;
+
+      appendUserMessage(message, file);
+      promptInput.value = '';
+      clearFile();
+      setBusy(true);
+
+      try {
+        if (all) {
+          const targets = state.availableProviders.length
+            ? state.availableProviders
+            : ['chatgpt', 'zai', 'deepai'];
+          await Promise.all(targets.map((p) => callProvider(p, message, file)));
+        } else {
+          await callProvider(state.selectedProvider, message, file);
+        }
+      } finally {
+        setBusy(false);
+      }
+    }
+
+    sendBtn.addEventListener('click', () => handleSend(false));
+    sendAllBtn.addEventListener('click', () => handleSend(true));
+
+    promptInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleSend(false);
+      }
+    });
+
+    loadStatus();
+  </script>
+</body>
+</html>

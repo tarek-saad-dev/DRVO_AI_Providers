@@ -1,3 +1,4 @@
+import path from 'node:path';
 import cors from 'cors';
 import express from 'express';
 import morgan from 'morgan';
@@ -18,6 +19,9 @@ export function createApp() {
   app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
   app.use(express.json({ limit: env.jsonBodyLimit }));
   app.use(express.urlencoded({ extended: true, limit: env.jsonBodyLimit }));
+
+  // Interactive Playground UI
+  app.use('/playground', express.static(path.resolve(process.cwd(), 'public')));
 
   // Core & health endpoints
   app.use('/', healthRoutes);

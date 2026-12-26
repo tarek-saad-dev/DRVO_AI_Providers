@@ -12,6 +12,7 @@ router.get('/', (_req, res) => {
     providers: ['chatgpt', 'zai', 'deepseek', 'deepai'],
     fallbackOrder: env.fallbackOrder,
     endpoints: {
+      playground: 'GET /playground',
       health: 'GET /health',
       providers: 'GET /api/v1/providers',
       unifiedChat: 'POST /api/v1/chat',
