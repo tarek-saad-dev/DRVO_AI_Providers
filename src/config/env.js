@@ -16,7 +16,11 @@ export const env = {
   nodeEnv: process.env.NODE_ENV || 'development',
   playwrightHeadless: parseBool(process.env.PLAYWRIGHT_HEADLESS, false),
   defaultTimeoutMs: parseIntSafe(process.env.DEFAULT_TIMEOUT_MS, 45000),
-  maxConcurrentJobs: parseIntSafe(process.env.MAX_CONCURRENT_JOBS, 2),
+  maxConcurrentJobs: parseIntSafe(process.env.MAX_CONCURRENT_JOBS, 3),
+  fallbackOrder: (process.env.FALLBACK_ORDER || 'chatgpt,zai,deepseek')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
   maxImageSizeMb: parseIntSafe(process.env.MAX_IMAGE_SIZE_MB, 20),
   jsonBodyLimit: process.env.JSON_BODY_LIMIT || '25mb',
   deepseekSessionPath: process.env.DEEPSEEK_SESSION_PATH || 'data/deepseek-session.json',

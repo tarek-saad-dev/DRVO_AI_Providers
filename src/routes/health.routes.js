@@ -1,9 +1,7 @@
 import { Router } from 'express';
-import { chatgptQueue } from '../providers/chatgpt/chatgpt.service.js';
-import {
-  deepseekQueue,
-  isDeepSeekSessionConfigured
-} from '../providers/deepseek/deepseek.service.js';
+import { env } from '../config/env.js';
+import { isDeepSeekSessionConfigured } from '../providers/deepseek/deepseek.service.js';
+import { globalBrowserQueue } from '../utils/browserQueue.js';
 
 const router = Router();
 
@@ -11,12 +9,14 @@ router.get('/', (_req, res) => {
   res.json({
     service: 'DRVO_AI_Providers',
     status: 'running',
-    providers: ['chatgpt', 'deepseek'],
+    providers: ['chatgpt', 'zai', 'deepseek'],
+    fallbackOrder: env.fallbackOrder,
     endpoints: {
       health: 'GET /health',
-      chatgptSelectors: 'GET /api/v1/chatgpt/selectors',
+      providers: 'GET /api/v1/providers',
+      unifiedChat: 'POST /api/v1/chat',
       chatgptChat: 'POST /api/v1/chatgpt/chat',
-      deepseekSelectors: 'GET /api/v1/deepseek/selectors',
+      zaiChat: 'POST /api/v1/zai/chat',
       deepseekChat: 'POST /api/v1/deepseek/chat'
     }
   });
@@ -30,10 +30,7 @@ router.get('/health', (_req, res) => {
     sessions: {
       deepseekConfigured: isDeepSeekSessionConfigured()
     },
-    queue: {
-      chatgpt: chatgptQueue.stats(),
-      deepseek: deepseekQueue.stats()
-    }
+    queue: globalBrowserQueue.stats()
   });
 });
 

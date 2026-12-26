@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
 import { env } from '../../config/env.js';
-import { ConcurrencyQueue } from '../../utils/queue.js';
+import { globalBrowserQueue } from '../../utils/browserQueue.js';
 import { DEEPSEEK_URL, SELECTORS } from './selectors.js';
 
-export const deepseekQueue = new ConcurrencyQueue(env.maxConcurrentJobs);
+export const deepseekQueue = globalBrowserQueue;
 
 export function getDeepSeekSessionState() {
   if (env.deepseekSessionBase64) {

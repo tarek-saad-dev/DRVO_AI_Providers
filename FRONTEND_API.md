@@ -5,30 +5,36 @@
 **Auth:** None required  
 **Max Upload Size:** `20 MB` (`multipart/form-data`) / `25 MB` (JSON Base64)
 
-## Available Chat Endpoints
+## Endpoints
 
+### Recommended: Unified Auto-Fallback Endpoint
+- **`POST https://ai-providers.drvotech.com/api/v1/chat`**
+  - Set `"provider": "auto"` (default) to automatically try providers in fallback order (`chatgpt` → `zai` → `deepseek`).
+  - Or pick a specific provider: `"chatgpt"`, `"zai"`, or `"deepseek"`.
+- **`GET https://ai-providers.drvotech.com/api/v1/providers`** — Lists available providers & fallback order.
+
+### Direct Provider Endpoints
 - **ChatGPT:** `POST https://ai-providers.drvotech.com/api/v1/chatgpt/chat`
+- **Z.ai (GLM):** `POST https://ai-providers.drvotech.com/api/v1/zai/chat`
 - **DeepSeek:** `POST https://ai-providers.drvotech.com/api/v1/deepseek/chat`
-
-Both providers share the **exact same request & response format** below.
 
 ---
 
-## 1. Send Text Only (`application/json`)
+## 1. Send Text (`application/json`)
 
 ```js
-// Replace "chatgpt" with "deepseek" to use DeepSeek
-const res = await fetch('https://ai-providers.drvotech.com/api/v1/deepseek/chat', {
+const res = await fetch('https://ai-providers.drvotech.com/api/v1/chat', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
+    provider: 'auto', // 'auto' | 'chatgpt' | 'zai' | 'deepseek'
     message: 'اكتب رسالتك هنا'
   })
 });
 
 const data = await res.json();
 if (data.ok) {
-  console.log(data.reply);
+  console.log(data.provider, data.reply);
 } else {
   console.error(data.error);
 }
@@ -42,20 +48,17 @@ if (data.ok) {
 
 ```js
 const formData = new FormData();
-formData.append('message', 'اشرحلي الصورة دي'); // Optional if sending image only
+formData.append('provider', 'auto'); // 'auto' | 'chatgpt' | 'zai' | 'deepseek'
+formData.append('message', 'اشرحلي الصورة دي');
 formData.append('image', file); // File object from <input type="file">
 
-const res = await fetch('https://ai-providers.drvotech.com/api/v1/chatgpt/chat', {
+const res = await fetch('https://ai-providers.drvotech.com/api/v1/chat', {
   method: 'POST',
   body: formData
 });
 
 const data = await res.json();
-if (data.ok) {
-  console.log(data.reply);
-} else {
-  console.error(data.error);
-}
+console.log(data.provider, data.reply);
 ```
 
 ---
@@ -63,10 +66,11 @@ if (data.ok) {
 ## 3. Send Image as Base64 (`application/json`)
 
 ```js
-const res = await fetch('https://ai-providers.drvotech.com/api/v1/deepseek/chat', {
+const res = await fetch('https://ai-providers.drvotech.com/api/v1/chat', {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify({
+    provider: 'zai',
     message: 'What is in this image?',
     imageBase64: 'data:image/png;base64,...'
   })
@@ -80,12 +84,13 @@ console.log(data.reply);
 
 ## Request Fields
 
-| Field | Type | Required | Description |
-| :--- | :--- | :---: | :--- |
-| `message` | `string` | Conditional* | Prompt text |
-| `image` | `File` | Conditional* | Image/file (when using `multipart/form-data`) |
-| `imageBase64` | `string` | Conditional* | Base64 string or Data URI (`data:image/png;base64,...`) |
-| `timeoutMs` | `number` | No | Max wait time in ms (default: `45000`) |
+| Field | Type | Required | Default | Description |
+| :--- | :--- | :---: | :---: | :--- |
+| `provider` | `string` | No | `"auto"` | `"auto"`, `"chatgpt"`, `"zai"`, or `"deepseek"` (on `/api/v1/chat`) |
+| `message` | `string` | Conditional* | `""` | Prompt text |
+| `image` | `File` | Conditional* | `null` | Image/file (when using `multipart/form-data`) |
+| `imageBase64` | `string` | Conditional* | `null` | Base64 string or Data URI (`data:image/png;base64,...`) |
+| `timeoutMs` | `number` | No | `45000` | Max wait time in ms |
 
 *\*At least one of `message`, `image`, or `imageBase64` must be provided.*
 
@@ -98,16 +103,13 @@ console.log(data.reply);
 ```json
 {
   "ok": true,
-  "provider": "deepseek",
+  "provider": "zai",
+  "mode": "auto",
   "submitted": true,
-  "steps": [
-    { "action": "navigate", "target": "https://chat.deepseek.com/" },
-    { "action": "click", "selector": "textarea[placeholder=\"Message DeepSeek\"]" },
-    { "action": "type", "selector": "textarea[placeholder=\"Message DeepSeek\"]", "value": "Hello" },
-    { "action": "click", "selector": "div[role=\"button\"].ds-button--primary.ds-button--circle" },
-    { "action": "read_reply", "selector": "div.ds-markdown.ds-assistant-message-main-content" }
+  "attempts": [
+    { "provider": "zai", "ok": true }
   ],
-  "reply": "أهلاً وسهلاً!"
+  "reply": "أهلاً! إزيك؟"
 }
 ```
 
@@ -124,5 +126,5 @@ console.log(data.reply);
 
 ## Frontend Notes
 
-- **Response Time:** Requests typically take **10–35 seconds** (especially with image uploads). Show a loading state and avoid short client-side timeouts (use at least `90000ms` if using Axios).
-- **Concurrency:** Requests are queued server-side (`maxConcurrent: 2` per provider) to keep the server stable.
+- **Response Time:** Requests typically take **10–35 seconds** (especially with image uploads). Use a loading state and a client timeout of at least `90000ms`.
+- **Concurrency:** All providers share a global server-side queue (`maxConcurrent: 3`).

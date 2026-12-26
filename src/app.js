@@ -6,6 +6,8 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import chatgptRoutes from './routes/chatgpt.routes.js';
 import deepseekRoutes from './routes/deepseek.routes.js';
 import healthRoutes from './routes/health.routes.js';
+import unifiedRoutes from './routes/unified.routes.js';
+import zaiRoutes from './routes/zai.routes.js';
 
 export function createApp() {
   const app = express();
@@ -19,11 +21,15 @@ export function createApp() {
   // Core & health endpoints
   app.use('/', healthRoutes);
 
-  // Versioned provider endpoints
+  // Unified multi-provider router (POST /api/v1/chat with provider="auto"|"chatgpt"|"zai"|"deepseek")
+  app.use('/api/v1', unifiedRoutes);
+
+  // Provider-specific endpoints
   app.use('/api/v1/chatgpt', chatgptRoutes);
+  app.use('/api/v1/zai', zaiRoutes);
   app.use('/api/v1/deepseek', deepseekRoutes);
 
-  // Short aliases for backwards compatibility (ChatGPT default)
+  // Short alias for backwards compatibility (ChatGPT default)
   app.use('/api', chatgptRoutes);
 
   app.use(notFoundHandler);

@@ -1,0 +1,134 @@
+import { Router } from 'express';
+import { env } from '../config/env.js';
+import { resolveImageInput, uploadSingleImage } from '../middleware/upload.js';
+import { runChatGptPrompt } from '../providers/chatgpt/chatgpt.service.js';
+import {
+  isDeepSeekSessionConfigured,
+  runDeepSeekPrompt
+} from '../providers/deepseek/deepseek.service.js';
+import { runZaiPrompt } from '../providers/zai/zai.service.js';
+
+const router = Router();
+
+const PROVIDERS = {
+  chatgpt: {
+    name: 'chatgpt',
+    isAvailable: () => true,
+    run: runChatGptPrompt
+  },
+  zai: {
+    name: 'zai',
+    isAvailable: () => true,
+    run: runZaiPrompt
+  },
+  deepseek: {
+    name: 'deepseek',
+    isAvailable: () => isDeepSeekSessionConfigured(),
+    run: runDeepSeekPrompt
+  }
+};
+
+function parseBool(value, defaultValue) {
+  if (value === undefined || value === null || value === '') return defaultValue;
+  if (typeof value === 'boolean') return value;
+  return String(value).toLowerCase() === 'true';
+}
+
+router.get('/providers', (_req, res) => {
+  res.json({
+    ok: true,
+    fallbackOrder: env.fallbackOrder,
+    providers: Object.values(PROVIDERS).map((p) => ({
+      name: p.name,
+      available: p.isAvailable()
+    }))
+  });
+});
+
+/**
+ * Unified chat endpoint supporting:
+ * - provider: "auto" (tries providers in fallback order) OR specific provider ("chatgpt" | "zai" | "deepseek")
+ */
+router.post('/chat', uploadSingleImage, async (req, res, next) => {
+  try {
+    const body = req.body ?? {};
+    const requestedProvider = String(body.provider || 'auto').trim().toLowerCase();
+    const message = typeof body.message === 'string' ? body.message.trim() : '';
+    const submit = parseBool(body.submit, true);
+    const headless = parseBool(body.headless, env.playwrightHeadless);
+    const timeoutMs = Number(body.timeoutMs) || env.defaultTimeoutMs;
+    const image = resolveImageInput(req);
+
+    if (!message && !image) {
+      return res.status(400).json({
+        ok: false,
+        error:
+          'Provide at least "message" or an image ("image" multipart file, "imagePath", or "imageBase64").'
+      });
+    }
+
+    const payload = { message, image, submit, headless, timeoutMs };
+
+    // Direct provider call
+    if (requestedProvider !== 'auto') {
+      const provider = PROVIDERS[requestedProvider];
+      if (!provider) {
+        return res.status(400).json({
+          ok: false,
+          error: `Unknown provider "${requestedProvider}". Supported: auto, ${Object.keys(PROVIDERS).join(', ')}.`
+        });
+      }
+      const result = await provider.run(payload);
+      return res.json(result);
+    }
+
+    // Auto-fallback mode across available providers
+    const candidates = env.fallbackOrder
+      .map((name) => PROVIDERS[name])
+      .filter((p) => p && p.isAvailable());
+
+    if (candidates.length === 0) {
+      return res.status(503).json({
+        ok: false,
+        error: 'No AI providers are currently available.'
+      });
+    }
+
+    const attempts = [];
+    for (const provider of candidates) {
+      try {
+        const result = await provider.run(payload);
+        if (!submit || (result.reply && result.reply.trim().length > 0)) {
+          return res.json({
+            ...result,
+            mode: 'auto',
+            attempts: [...attempts, { provider: provider.name, ok: true }]
+          });
+        }
+        attempts.push({
+          provider: provider.name,
+          ok: false,
+          error: result.warning || 'Empty reply returned.'
+        });
+      } catch (err) {
+        attempts.push({
+          provider: provider.name,
+          ok: false,
+          statusCode: err.statusCode || 500,
+          error: err.message
+        });
+      }
+    }
+
+    return res.status(503).json({
+      ok: false,
+      mode: 'auto',
+      error: 'All providers failed to answer.',
+      attempts
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+export default router;

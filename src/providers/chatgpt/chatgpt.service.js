@@ -1,9 +1,9 @@
 import { chromium } from 'playwright';
 import { env } from '../../config/env.js';
-import { ConcurrencyQueue } from '../../utils/queue.js';
+import { globalBrowserQueue } from '../../utils/browserQueue.js';
 import { CHATGPT_URL, SELECTORS } from './selectors.js';
 
-export const chatgptQueue = new ConcurrencyQueue(env.maxConcurrentJobs);
+export const chatgptQueue = globalBrowserQueue;
 
 async function findFirstVisible(page, selectorList, timeoutMs = 10000) {
   const deadline = Date.now() + timeoutMs;
