@@ -7,7 +7,9 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import chatgptRoutes from './routes/chatgpt.routes.js';
 import deepaiRoutes from './routes/deepai.routes.js';
 import deepseekRoutes from './routes/deepseek.routes.js';
+import duckaiRoutes from './routes/duckai.routes.js';
 import healthRoutes from './routes/health.routes.js';
+import lumoRoutes from './routes/lumo.routes.js';
 import unifiedRoutes from './routes/unified.routes.js';
 import zaiRoutes from './routes/zai.routes.js';
 
@@ -31,7 +33,9 @@ export function createApp() {
 
   // Provider-specific endpoints
   app.use('/api/v1/chatgpt', chatgptRoutes);
+  app.use('/api/v1/duckai', duckaiRoutes);
   app.use('/api/v1/zai', zaiRoutes);
+  app.use('/api/v1/lumo', lumoRoutes);
   app.use('/api/v1/deepseek', deepseekRoutes);
   app.use('/api/v1/deepai', deepaiRoutes);
 

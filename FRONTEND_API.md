@@ -9,15 +9,18 @@
 
 ### Recommended: Unified Auto-Fallback Endpoint
 - **`POST https://ai-providers.drvotech.com/api/v1/chat`**
-  - Set `"provider": "auto"` (default) to automatically try providers in fallback order (`chatgpt` → `zai` → `deepseek` → `deepai`).
-  - Or pick a specific provider: `"chatgpt"`, `"zai"`, `"deepseek"`, or `"deepai"`.
-- **`GET https://ai-providers.drvotech.com/api/v1/providers`** — Lists available providers & fallback order.
+  - Set `"provider": "auto"` (default) to automatically try providers in fallback order (`chatgpt` → `duckai` → `zai` → `lumo` → `deepseek` → `deepai`).
+  - Or pick a specific provider: `"chatgpt"`, `"duckai"`, `"zai"`, `"lumo"`, `"deepseek"`, or `"deepai"`.
+- **`GET https://ai-providers.drvotech.com/api/v1/providers`** — Lists available providers, image support, & fallback order.
+- **`GET https://ai-providers.drvotech.com/playground`** — Interactive web UI to test all providers.
 
 ### Direct Provider Endpoints
-- **ChatGPT:** `POST https://ai-providers.drvotech.com/api/v1/chatgpt/chat`
-- **Z.ai (GLM):** `POST https://ai-providers.drvotech.com/api/v1/zai/chat`
-- **DeepSeek:** `POST https://ai-providers.drvotech.com/api/v1/deepseek/chat`
-- **DeepAI:** `POST https://ai-providers.drvotech.com/api/v1/deepai/chat`
+- **ChatGPT (Text + Image):** `POST https://ai-providers.drvotech.com/api/v1/chatgpt/chat`
+- **Duck.ai (Text + Image):** `POST https://ai-providers.drvotech.com/api/v1/duckai/chat`
+- **Z.ai GLM (Text):** `POST https://ai-providers.drvotech.com/api/v1/zai/chat`
+- **Lumo Proton (Text):** `POST https://ai-providers.drvotech.com/api/v1/lumo/chat`
+- **DeepSeek (Text + Image):** `POST https://ai-providers.drvotech.com/api/v1/deepseek/chat`
+- **DeepAI (Text):** `POST https://ai-providers.drvotech.com/api/v1/deepai/chat`
 
 ---
 

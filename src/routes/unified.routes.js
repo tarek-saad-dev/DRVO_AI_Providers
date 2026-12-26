@@ -7,6 +7,8 @@ import {
   isDeepSeekSessionConfigured,
   runDeepSeekPrompt
 } from '../providers/deepseek/deepseek.service.js';
+import { runDuckAiPrompt } from '../providers/duckai/duckai.service.js';
+import { runLumoPrompt } from '../providers/lumo/lumo.service.js';
 import { runZaiPrompt } from '../providers/zai/zai.service.js';
 
 const router = Router();
@@ -18,11 +20,23 @@ const PROVIDERS = {
     isAvailable: () => true,
     run: runChatGptPrompt
   },
+  duckai: {
+    name: 'duckai',
+    supportsImages: true,
+    isAvailable: () => true,
+    run: runDuckAiPrompt
+  },
   zai: {
     name: 'zai',
     supportsImages: false,
     isAvailable: () => true,
     run: runZaiPrompt
+  },
+  lumo: {
+    name: 'lumo',
+    supportsImages: false,
+    isAvailable: () => true,
+    run: runLumoPrompt
   },
   deepseek: {
     name: 'deepseek',
