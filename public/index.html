@@ -429,6 +429,7 @@
   <script>
     const state = {
       selectedProvider: 'auto',
+      providersMeta: [],
       availableProviders: ['chatgpt', 'zai', 'deepai'],
       file: null,
       busy: false
@@ -457,16 +458,17 @@
           fetch('/api/v1/providers').then((r) => r.json())
         ]);
 
-        state.availableProviders = (prov.providers || [])
+        state.providersMeta = prov.providers || [];
+        state.availableProviders = state.providersMeta
           .filter((p) => p.available)
           .map((p) => p.name);
 
         const q = health.queue || {};
         statusBar.innerHTML = [
           `<span class="pill"><span class="dot ok"></span>Queue: ${q.active ?? 0}/${q.maxConcurrent ?? '?'} (waiting: ${q.queued ?? 0})</span>`,
-          ...(prov.providers || []).map(
+          ...state.providersMeta.map(
             (p) =>
-              `<span class="pill"><span class="dot ${p.available ? 'ok' : 'off'}"></span>${p.name}</span>`
+              `<span class="pill" title="${p.supportsImages ? 'Text + Image' : 'Text only'}"><span class="dot ${p.available ? 'ok' : 'off'}"></span>${p.name}${p.supportsImages ? ' 🖼️' : ''}</span>`
           )
         ].join('');
 
@@ -650,10 +652,11 @@
 
       try {
         if (all) {
-          const targets = state.availableProviders.length
-            ? state.availableProviders
-            : ['chatgpt', 'zai', 'deepai'];
-          await Promise.all(targets.map((p) => callProvider(p, message, file)));
+          const targets = state.providersMeta
+            .filter((p) => p.available && (!file || p.supportsImages))
+            .map((p) => p.name);
+          const list = targets.length ? targets : ['chatgpt'];
+          await Promise.all(list.map((p) => callProvider(p, message, file)));
         } else {
           await callProvider(state.selectedProvider, message, file);
         }

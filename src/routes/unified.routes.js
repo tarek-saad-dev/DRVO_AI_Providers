@@ -14,21 +14,25 @@ const router = Router();
 const PROVIDERS = {
   chatgpt: {
     name: 'chatgpt',
+    supportsImages: true,
     isAvailable: () => true,
     run: runChatGptPrompt
   },
   zai: {
     name: 'zai',
+    supportsImages: false,
     isAvailable: () => true,
     run: runZaiPrompt
   },
   deepseek: {
     name: 'deepseek',
+    supportsImages: true,
     isAvailable: () => isDeepSeekSessionConfigured(),
     run: runDeepSeekPrompt
   },
   deepai: {
     name: 'deepai',
+    supportsImages: false,
     isAvailable: () => true,
     run: runDeepAiPrompt
   }
@@ -46,7 +50,8 @@ router.get('/providers', (_req, res) => {
     fallbackOrder: env.fallbackOrder,
     providers: Object.values(PROVIDERS).map((p) => ({
       name: p.name,
-      available: p.isAvailable()
+      available: p.isAvailable(),
+      supportsImages: p.supportsImages
     }))
   });
 });
@@ -88,10 +93,10 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
       return res.json(result);
     }
 
-    // Auto-fallback mode across available providers
+    // Auto-fallback mode across available providers (filtering to image-capable ones if image is attached)
     const candidates = env.fallbackOrder
       .map((name) => PROVIDERS[name])
-      .filter((p) => p && p.isAvailable());
+      .filter((p) => p && p.isAvailable() && (!image || p.supportsImages));
 
     if (candidates.length === 0) {
       return res.status(503).json({

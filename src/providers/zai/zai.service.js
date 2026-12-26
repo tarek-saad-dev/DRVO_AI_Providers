@@ -61,6 +61,14 @@ async function executeZaiFlow({
   headless = env.playwrightHeadless,
   timeoutMs = env.defaultTimeoutMs
 }) {
+  if (image) {
+    const err = new Error(
+      'Z.ai logged-out mode supports text-only prompts (image upload triggers a login dialog). Use provider "chatgpt", "deepseek", or "auto" for images.'
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
   const steps = [];
   const browser = await chromium.launch({
     headless,
