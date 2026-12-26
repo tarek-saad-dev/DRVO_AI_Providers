@@ -4,6 +4,7 @@ import morgan from 'morgan';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import chatgptRoutes from './routes/chatgpt.routes.js';
+import deepaiRoutes from './routes/deepai.routes.js';
 import deepseekRoutes from './routes/deepseek.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import unifiedRoutes from './routes/unified.routes.js';
@@ -28,6 +29,7 @@ export function createApp() {
   app.use('/api/v1/chatgpt', chatgptRoutes);
   app.use('/api/v1/zai', zaiRoutes);
   app.use('/api/v1/deepseek', deepseekRoutes);
+  app.use('/api/v1/deepai', deepaiRoutes);
 
   // Short alias for backwards compatibility (ChatGPT default)
   app.use('/api', chatgptRoutes);

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { resolveImageInput, uploadSingleImage } from '../middleware/upload.js';
 import { runChatGptPrompt } from '../providers/chatgpt/chatgpt.service.js';
+import { runDeepAiPrompt } from '../providers/deepai/deepai.service.js';
 import {
   isDeepSeekSessionConfigured,
   runDeepSeekPrompt
@@ -25,6 +26,11 @@ const PROVIDERS = {
     name: 'deepseek',
     isAvailable: () => isDeepSeekSessionConfigured(),
     run: runDeepSeekPrompt
+  },
+  deepai: {
+    name: 'deepai',
+    isAvailable: () => true,
+    run: runDeepAiPrompt
   }
 };
 

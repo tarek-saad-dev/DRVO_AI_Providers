@@ -9,14 +9,15 @@
 
 ### Recommended: Unified Auto-Fallback Endpoint
 - **`POST https://ai-providers.drvotech.com/api/v1/chat`**
-  - Set `"provider": "auto"` (default) to automatically try providers in fallback order (`chatgpt` → `zai` → `deepseek`).
-  - Or pick a specific provider: `"chatgpt"`, `"zai"`, or `"deepseek"`.
+  - Set `"provider": "auto"` (default) to automatically try providers in fallback order (`chatgpt` → `zai` → `deepseek` → `deepai`).
+  - Or pick a specific provider: `"chatgpt"`, `"zai"`, `"deepseek"`, or `"deepai"`.
 - **`GET https://ai-providers.drvotech.com/api/v1/providers`** — Lists available providers & fallback order.
 
 ### Direct Provider Endpoints
 - **ChatGPT:** `POST https://ai-providers.drvotech.com/api/v1/chatgpt/chat`
 - **Z.ai (GLM):** `POST https://ai-providers.drvotech.com/api/v1/zai/chat`
 - **DeepSeek:** `POST https://ai-providers.drvotech.com/api/v1/deepseek/chat`
+- **DeepAI:** `POST https://ai-providers.drvotech.com/api/v1/deepai/chat`
 
 ---
 
@@ -86,7 +87,7 @@ console.log(data.reply);
 
 | Field | Type | Required | Default | Description |
 | :--- | :--- | :---: | :---: | :--- |
-| `provider` | `string` | No | `"auto"` | `"auto"`, `"chatgpt"`, `"zai"`, or `"deepseek"` (on `/api/v1/chat`) |
+| `provider` | `string` | No | `"auto"` | `"auto"`, `"chatgpt"`, `"zai"`, `"deepseek"`, or `"deepai"` (on `/api/v1/chat`) |
 | `message` | `string` | Conditional* | `""` | Prompt text |
 | `image` | `File` | Conditional* | `null` | Image/file (when using `multipart/form-data`) |
 | `imageBase64` | `string` | Conditional* | `null` | Base64 string or Data URI (`data:image/png;base64,...`) |

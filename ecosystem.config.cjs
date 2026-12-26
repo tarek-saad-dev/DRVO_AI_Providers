@@ -17,7 +17,7 @@ module.exports = {
         HOST: '127.0.0.1',
         PLAYWRIGHT_HEADLESS: 'false',
         MAX_CONCURRENT_JOBS: 3,
-        FALLBACK_ORDER: 'chatgpt,zai,deepseek'
+        FALLBACK_ORDER: 'chatgpt,zai,deepseek,deepai'
       }
     }
   ]

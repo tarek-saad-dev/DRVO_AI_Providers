@@ -9,7 +9,7 @@ router.get('/', (_req, res) => {
   res.json({
     service: 'DRVO_AI_Providers',
     status: 'running',
-    providers: ['chatgpt', 'zai', 'deepseek'],
+    providers: ['chatgpt', 'zai', 'deepseek', 'deepai'],
     fallbackOrder: env.fallbackOrder,
     endpoints: {
       health: 'GET /health',
@@ -17,7 +17,8 @@ router.get('/', (_req, res) => {
       unifiedChat: 'POST /api/v1/chat',
       chatgptChat: 'POST /api/v1/chatgpt/chat',
       zaiChat: 'POST /api/v1/zai/chat',
-      deepseekChat: 'POST /api/v1/deepseek/chat'
+      deepseekChat: 'POST /api/v1/deepseek/chat',
+      deepaiChat: 'POST /api/v1/deepai/chat'
     }
   });
 });
