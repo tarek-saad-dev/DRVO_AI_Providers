@@ -122,8 +122,8 @@ async function run() {
       });
       assert.equal(res.status, 503);
       const state = getAllCircuitStates()._auth_exp;
-      assert.equal(state.status, 'OPEN');
-      return `immediate OPEN (retryAfter=${state.retryAfterSec}s)`;
+      assert.equal(state.status, 'NEEDS_AUTH');
+      return `immediate NEEDS_AUTH (retryAfter=${state.retryAfterSec}s)`;
     });
 
     // 3. Network disconnect -> graceful failover

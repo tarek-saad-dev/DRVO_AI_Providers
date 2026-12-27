@@ -1,11 +1,20 @@
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { env } from '../config/env.js';
+import {
+  filterCompatibleProviders,
+  inspectRequestRequirements
+} from '../config/capabilities.js';
 import { detectSmartRole, ROLES } from '../config/roles.js';
 import { recordProviderMetric } from '../services/metrics.service.js';
-import { compileMessagesForDom, parseAndRepairDomOutput } from '../services/toolShim.service.js';
+import {
+  compileMessagesForDom,
+  isSafetyRefusal,
+  parseAndRepairDomOutput
+} from '../services/toolShim.service.js';
 import {
   canAttemptProvider,
+  classifyError,
   recordProviderFailure,
   recordProviderSuccess
 } from '../utils/circuitBreaker.js';
@@ -198,18 +207,45 @@ router.post('/chat/completions', async (req, res, next) => {
 
     const selection = resolveTargetSelection(body.model, messages, hasImage);
 
-    // Filter out circuit-open providers (except if direct mode or all circuits are open -> allow half-open fallback)
-    let healthyCandidates = selection.candidates.filter((p) => canAttemptProvider(p.name).allowed);
+    // Capability-Based Routing: inspect request requirements and filter out
+    // incompatible providers BEFORE dispatching any request!
+    const requestRequirements = inspectRequestRequirements({
+      messages,
+      tools,
+      toolChoice,
+      responseFormat,
+      stream,
+      hasImage
+    });
+    const { compatible: compatibleCandidates, skipped: skippedIncompatible } =
+      filterCompatibleProviders(selection.candidates, requestRequirements, {
+        isDirect: selection.mode === 'direct'
+      });
+
+    // Filter out circuit-open / rate-limited / auth-blocked providers
+    // (if all compatible circuits are open, allow half-open fallback except NEEDS_AUTH/CHALLENGE)
+    let healthyCandidates = compatibleCandidates.filter((p) => canAttemptProvider(p.name).allowed);
     if (healthyCandidates.length === 0) {
-      healthyCandidates = selection.candidates;
+      healthyCandidates = compatibleCandidates.filter((p) => {
+        const st = canAttemptProvider(p.name).state.status;
+        return st !== 'NEEDS_AUTH' && st !== 'CHALLENGE';
+      });
+    }
+    if (healthyCandidates.length === 0) {
+      healthyCandidates = compatibleCandidates;
     }
 
     if (healthyCandidates.length === 0) {
-      return res.status(503).json({
+      return res.status(skippedIncompatible.length > 0 ? 422 : 503).json({
         error: {
-          message: 'No AI providers are currently available for this request.',
-          type: 'server_error',
-          code: 'no_providers_available'
+          message:
+            skippedIncompatible.length > 0
+              ? 'No compatible AI provider matches the request requirements (e.g., images, tool count, or payload size).'
+              : 'No AI providers are currently available for this request.',
+          type: skippedIncompatible.length > 0 ? 'invalid_request_error' : 'server_error',
+          code: skippedIncompatible.length > 0 ? 'no_compatible_providers' : 'no_providers_available',
+          requirements: requestRequirements,
+          skippedIncompatible
         }
       });
     }
@@ -308,11 +344,13 @@ router.post('/chat/completions', async (req, res, next) => {
           throw new Error(rawResult?.warning || 'Provider returned an empty response.');
         }
 
-        // Normalize into OpenAI message (with Tool-Calling & JSON Repair Shim for DOM providers!)
+        // Separate Transport Success vs Protocol Success vs Safety Refusal
         let assistantContent = rawResult.reply || null;
         let toolCalls = rawResult.toolCalls || undefined;
         let finishReason = rawResult.finishReason || (toolCalls ? 'tool_calls' : 'stop');
         let repaired = false;
+        let protocolSuccess = true;
+        let safetyRefusal = false;
 
         if (!isApi && (tools || responseFormat)) {
           const parsed = await parseAndRepairDomOutput({
@@ -325,8 +363,15 @@ router.post('/chat/completions', async (req, res, next) => {
           toolCalls = parsed.tool_calls;
           finishReason = parsed.finish_reason;
           repaired = parsed.repaired;
+          protocolSuccess = parsed.protocolSuccess !== false;
+          safetyRefusal = Boolean(parsed.safetyRefusal);
+        } else if (isApi && !toolCalls?.length && isSafetyRefusal(assistantContent)) {
+          // Respect model safety refusals cleanly without bypassing or retrying on other providers
+          safetyRefusal = true;
+          protocolSuccess = false;
         }
 
+        // Only record provider success when transport succeeded (safety refusal does NOT penalize provider health)
         recordProviderSuccess(provider.name);
         recordProviderMetric({
           provider: provider.name,
@@ -336,6 +381,11 @@ router.post('/chat/completions', async (req, res, next) => {
         });
 
         const resolvedModel = rawResult.model || provider.name;
+        const protocolStatus = safetyRefusal
+          ? 'safety_refusal'
+          : protocolSuccess
+            ? 'ok'
+            : 'invalid_protocol';
 
         if (stream) {
           if (!streamedAnyChunk) {
@@ -344,6 +394,9 @@ router.post('/chat/completions', async (req, res, next) => {
               'X-DRVO-Transport': rawResult.transport || provider.transport || 'dom',
               'X-DRVO-Mode': selection.mode,
               'X-DRVO-Session-Mode': sessionMode,
+              'X-DRVO-Priority-Applied': `P${priority}`,
+              'X-DRVO-Transport-Success': 'true',
+              'X-DRVO-Protocol-Status': protocolStatus,
               'X-DRVO-Repaired': repaired ? 'true' : 'false'
             });
             writeSseChunk(res, {
@@ -388,6 +441,8 @@ router.post('/chat/completions', async (req, res, next) => {
         res.setHeader('X-DRVO-Transport', rawResult.transport || provider.transport || 'dom');
         res.setHeader('X-DRVO-Mode', selection.mode);
         res.setHeader('X-DRVO-Session-Mode', sessionMode);
+        res.setHeader('X-DRVO-Transport-Success', 'true');
+        res.setHeader('X-DRVO-Protocol-Status', protocolStatus);
         if (rawResult.timing?.queueWaitMs != null) {
           res.setHeader('X-DRVO-Queue-Wait-Ms', String(rawResult.timing.queueWaitMs));
         }
@@ -435,13 +490,19 @@ router.post('/chat/completions', async (req, res, next) => {
             transport: rawResult.transport || provider.transport || 'dom',
             mode: selection.mode,
             sessionMode,
+            transportSuccess: true,
+            protocolSuccess,
+            safetyRefusal,
             repaired,
             durationMs: Date.now() - started,
             timing: rawResult.timing || null,
-            attempts: [...attempts, { provider: provider.name, ok: true }]
+            requirements: requestRequirements,
+            skippedIncompatible,
+            attempts: [...attempts, { provider: provider.name, ok: true, protocolStatus }]
           }
         });
       } catch (err) {
+        const errorCategory = classifyError(err, err.statusCode);
         recordProviderFailure(provider.name, err);
         recordProviderMetric({
           provider: provider.name,
@@ -453,6 +514,7 @@ router.post('/chat/completions', async (req, res, next) => {
           provider: provider.name,
           ok: false,
           statusCode: err.statusCode || 500,
+          errorCategory,
           error: err.message
         });
 
@@ -476,6 +538,8 @@ router.post('/chat/completions', async (req, res, next) => {
         message: 'All candidate AI providers failed to complete this request.',
         type: 'server_error',
         code: 'all_providers_failed',
+        requirements: requestRequirements,
+        skippedIncompatible,
         attempts
       }
     });

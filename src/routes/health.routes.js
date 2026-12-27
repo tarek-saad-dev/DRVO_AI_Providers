@@ -78,7 +78,11 @@ router.get('/', (_req, res) => {
 
 router.get('/health', (_req, res) => {
   const circuits = getAllCircuitStates();
-  const openCircuits = Object.values(circuits).filter((c) => c.status === 'OPEN').length;
+  const circuitList = Object.values(circuits);
+  const openCircuits = circuitList.filter((c) => c.status === 'OPEN').length;
+  const rateLimitedCount = circuitList.filter((c) => c.status === 'RATE_LIMITED').length;
+  const needsAuthCount = circuitList.filter((c) => c.status === 'NEEDS_AUTH').length;
+  const challengeCount = circuitList.filter((c) => c.status === 'CHALLENGE').length;
 
   res.json({
     status: 'ok',
@@ -102,7 +106,10 @@ router.get('/health', (_req, res) => {
       }))
     },
     circuits: {
-      openCount: openCircuits
+      openCount: openCircuits,
+      rateLimitedCount,
+      needsAuthCount,
+      challengeCount
     },
     queue: globalBrowserQueue.stats()
   });

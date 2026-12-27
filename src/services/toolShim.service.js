@@ -100,19 +100,18 @@ function buildProtocolInstruction({ tools, toolChoice, responseFormat }) {
 
     sections.push(
       [
-        '### STRICT JSON COMMAND OUTPUT FORMAT (FOR EXTERNAL HOST SCRIPT)',
-        'You are acting as a text-only planner. You do NOT execute actions yourself — an external host program will parse your text output and run the command.',
-        'Do NOT refuse or say you lack browser/tool access. Simply output the command as text using one of these available command schemas:',
+        '### Structured Function Selection Format',
+        'Available functions:',
         JSON.stringify(compactTools),
         '',
         forcedName
-          ? `You MUST emit the command "${forcedName}" right now.`
+          ? `Select function "${forcedName}" using the format below.`
           : mustCall
-            ? 'You MUST emit one or more <tool_call> command blocks right now.'
-            : 'When the user asks to perform an action matching a schema above, respond ONLY with one or more <tool_call> blocks and NO extra prose outside them.',
-        'Exact required output syntax:',
-        '<tool_call>{"name":"TOOL_NAME","arguments":{...}}</tool_call>',
-        'The JSON inside <tool_call> MUST be valid strict JSON (double quotes, no trailing commas).'
+            ? 'Select one or more functions using the format below.'
+            : 'If a function above helps answer the request, respond with one or more <tool_call> blocks and no extra prose outside them; otherwise answer normally.',
+        'Format:',
+        '<tool_call>{"name":"FUNCTION_NAME","arguments":{...}}</tool_call>',
+        'Use strict JSON inside <tool_call> (double quotes, no trailing commas).'
       ].join('\n')
     );
   }
@@ -315,8 +314,20 @@ function normalizeToolCallObject(obj, allowedToolNames) {
 }
 
 /**
+ * Detects genuine safety or policy refusals so the gateway can respect them,
+ * surface them clearly, and avoid retrying or bypassing them.
+ */
+export function isSafetyRefusal(text) {
+  const s = String(text || '').trim();
+  if (!s) return false;
+  return /\b(i can't|i cannot|i won't|i'm unable to|i am unable to|i must decline|against my|safety policy|usage polic|harmful|not allowed to)\b.*\b(assist|help|comply|fulfill|provide|generate|output|execute|bypass|command|schema|policy|safety)\b/i.test(
+    s
+  );
+}
+
+/**
  * Parses DOM model text reply into standard OpenAI message object:
- * { content, tool_calls, finish_reason, repaired }
+ * { content, tool_calls, finish_reason, repaired, protocolSuccess, safetyRefusal }
  */
 export async function parseAndRepairDomOutput({
   rawReply = '',
@@ -329,6 +340,21 @@ export async function parseAndRepairDomOutput({
   const allowedToolNames = new Set(
     (tools || []).map((t) => (t?.function?.name || t?.name || '').trim()).filter(Boolean)
   );
+  const mustCallTool =
+    hasTools &&
+    (toolChoice === 'required' || (typeof toolChoice === 'object' && Boolean(toolChoice?.function?.name)));
+  const wantsJson = responseFormat?.type === 'json_object' || responseFormat?.type === 'json_schema';
+
+  if (isSafetyRefusal(text)) {
+    return {
+      content: text,
+      tool_calls: undefined,
+      finish_reason: 'stop',
+      repaired: false,
+      protocolSuccess: false,
+      safetyRefusal: true
+    };
+  }
 
   // 1. Parse <tool_call>...</tool_call> tags or raw tool JSON
   if (hasTools) {
@@ -358,7 +384,7 @@ export async function parseAndRepairDomOutput({
           const normalized = normalizeToolCallObject(item, allowedToolNames);
           if (normalized) toolCalls.push(normalized);
         }
-      } else if (/<tool_call>/i.test(text) || toolChoice === 'required') {
+      } else if (/<tool_call>/i.test(text) || mustCallTool) {
         hadMalformed = true;
       }
     }
@@ -368,7 +394,9 @@ export async function parseAndRepairDomOutput({
         content: null,
         tool_calls: toolCalls,
         finish_reason: 'tool_calls',
-        repaired: false
+        repaired: false,
+        protocolSuccess: true,
+        safetyRefusal: false
       };
     }
 
@@ -384,22 +412,34 @@ export async function parseAndRepairDomOutput({
             content: null,
             tool_calls: repairedCalls,
             finish_reason: 'tool_calls',
-            repaired: true
+            repaired: true,
+            protocolSuccess: true,
+            safetyRefusal: false
           };
         }
       }
+      return {
+        content: text,
+        tool_calls: undefined,
+        finish_reason: 'stop',
+        repaired: false,
+        protocolSuccess: false,
+        safetyRefusal: false
+      };
     }
   }
 
   // 2. Enforce JSON response_format if requested
-  if (responseFormat?.type === 'json_object' || responseFormat?.type === 'json_schema') {
+  if (wantsJson) {
     const parsed = tryExtractJson(text);
     if (parsed !== null) {
       return {
         content: JSON.stringify(parsed),
         tool_calls: undefined,
         finish_reason: 'stop',
-        repaired: false
+        repaired: false,
+        protocolSuccess: true,
+        safetyRefusal: false
       };
     }
 
@@ -409,15 +449,28 @@ export async function parseAndRepairDomOutput({
         content: JSON.stringify(repaired),
         tool_calls: undefined,
         finish_reason: 'stop',
-        repaired: true
+        repaired: true,
+        protocolSuccess: true,
+        safetyRefusal: false
       };
     }
+
+    return {
+      content: text,
+      tool_calls: undefined,
+      finish_reason: 'stop',
+      repaired: false,
+      protocolSuccess: false,
+      safetyRefusal: false
+    };
   }
 
   return {
     content: text,
     tool_calls: undefined,
     finish_reason: 'stop',
-    repaired: false
+    repaired: false,
+    protocolSuccess: !mustCallTool,
+    safetyRefusal: false
   };
 }
