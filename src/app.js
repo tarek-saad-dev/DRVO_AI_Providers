@@ -14,6 +14,7 @@ import grepkitRoutes from './routes/grepkit.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import iaskRoutes from './routes/iask.routes.js';
 import lumoRoutes from './routes/lumo.routes.js';
+import pipelineRoutes from './routes/pipeline.routes.js';
 import plaiRoutes from './routes/plai.routes.js';
 import talkaiRoutes from './routes/talkai.routes.js';
 import unifiedRoutes from './routes/unified.routes.js';
@@ -34,8 +35,9 @@ export function createApp() {
   // Core & health endpoints
   app.use('/', healthRoutes);
 
-  // Unified multi-provider router (POST /api/v1/chat with provider="auto"|"chatgpt"|"zai"|"deepseek")
+  // Unified multi-provider router & collaborative pipelines
   app.use('/api/v1', unifiedRoutes);
+  app.use('/api/v1', pipelineRoutes);
 
   // Provider-specific endpoints
   app.use('/api/v1/chatgpt', chatgptRoutes);

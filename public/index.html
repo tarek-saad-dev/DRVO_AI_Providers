@@ -734,6 +734,7 @@
 
     <div class="nav-tabs">
       <button class="nav-tab active" data-view="playground">💬 Playground & المقارنة</button>
+      <button class="nav-tab" data-view="pipelines">🤝 تعاون الموديلات (Pipelines)</button>
       <button class="nav-tab" data-view="capabilities">📊 إمكانيات الموديلات والإحصائيات</button>
     </div>
 
@@ -795,7 +796,32 @@
       </div>
     </section>
 
-    <!-- ===== VIEW 2: CAPABILITIES & BENCHMARK MATRIX ===== -->
+    <!-- ===== VIEW 2: COLLABORATIVE PIPELINES ===== -->
+    <section class="view" id="view-pipelines">
+      <div class="card">
+        <h2 style="font-size:17px; margin-bottom:6px;">🤝 تعاون الموديلات (Multi-Model Pipelines)</h2>
+        <p style="font-size:13px; color:var(--muted); margin-bottom:14px;">
+          خلّي أكتر من موديل يشتغلوا مع بعض بالتسلسل أو بالتوازي عشان تطلع بأفضل نتيجة ممكنة.
+        </p>
+
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <select id="pipelinePreset" style="background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:10px; padding:10px 12px; font-size:13.5px; flex:1; min-width:260px;">
+            <option value="draft_and_refine">💻 مسودة أولى ← 🔧 مراجعة وتحسين بموديل تاني (draft_and_refine)</option>
+            <option value="research_then_write">🔍 بحث حي (Brave/iAsk) ← ✍️ صياغة نهائية (research_then_write)</option>
+            <option value="consensus">🧠 إجماع 3 موديلات بالتوازي ← 💎 دمج أفضل إجابة (consensus)</option>
+          </select>
+        </div>
+
+        <div style="display:flex; gap:10px; align-items:flex-end;">
+          <textarea id="pipelinePrompt" rows="2" placeholder="اكتب المهمة اللي عاوز الموديلات تتعاون فيها..." style="flex:1; background:var(--panel-2); color:var(--text); border:1px solid var(--border); border-radius:12px; padding:12px 14px; font-size:14px; font-family:inherit; outline:none;"></textarea>
+          <button class="btn-primary" id="runPipelineBtn">🚀 تشغيل الـ Pipeline</button>
+        </div>
+      </div>
+
+      <div id="pipelineResultArea"></div>
+    </section>
+
+    <!-- ===== VIEW 3: CAPABILITIES & BENCHMARK MATRIX ===== -->
     <section class="view" id="view-capabilities">
       <div class="card">
         <div class="controls-top">
@@ -1565,6 +1591,71 @@
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
         handleSend(false);
+      }
+    });
+
+    const pipelinePreset = document.getElementById('pipelinePreset');
+    const pipelinePrompt = document.getElementById('pipelinePrompt');
+    const runPipelineBtn = document.getElementById('runPipelineBtn');
+    const pipelineResultArea = document.getElementById('pipelineResultArea');
+
+    runPipelineBtn.addEventListener('click', async () => {
+      const msg = pipelinePrompt.value.trim();
+      if (!msg) return;
+      runPipelineBtn.disabled = true;
+      runPipelineBtn.textContent = '⏳ جاري تعاون الموديلات...';
+      pipelineResultArea.innerHTML = `<div class="card" style="color:var(--muted);"><span class="spinner"></span> جاري تشغيل الـ Pipeline (${escapeHtml(pipelinePreset.value)})...</div>`;
+
+      try {
+        const res = await fetch('/api/v1/pipeline', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            preset: pipelinePreset.value,
+            message: msg,
+            timeoutMs: 90000
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+
+        const stagesHtml = (data.stages || [])
+          .map(
+            (s) => `
+              <details class="debug-box" style="margin-top:8px; border:1px solid var(--border); border-radius:10px;">
+                <summary style="direction:rtl; text-align:right; color:var(--text); font-weight:700;">
+                  المرحلة ${s.stage}: ${escapeHtml(s.name)} — <span class="badge">${escapeHtml(s.provider)}</span> (${s.durationSec}s)
+                </summary>
+                <div class="reply-body" style="max-height:380px;">${s.reply ? renderMarkdown(s.reply) : escapeHtml(s.error || 'No output')}</div>
+              </details>
+            `
+          )
+          .join('');
+
+        pipelineResultArea.innerHTML = `
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <h3 style="font-size:15.5px;">💎 النتيجة النهائية المدمجة (⏱ ${data.totalDurationSec}s)</h3>
+              <button class="btn-ghost" id="copyPipelineFinal">Copy Final</button>
+            </div>
+            <div class="reply-body" style="max-height:none; border:1px solid var(--border); border-radius:10px; background:#0d1422;">${renderMarkdown(data.finalReply)}</div>
+            <div style="margin-top:14px;">
+              <h4 style="font-size:13.5px; color:var(--muted); margin-bottom:6px;">مراحل التعاون (${data.stages.length} مراحل):</h4>
+              ${stagesHtml}
+            </div>
+          </div>
+        `;
+
+        document.getElementById('copyPipelineFinal').addEventListener('click', (e) => {
+          navigator.clipboard.writeText(data.finalReply || '');
+          e.target.textContent = 'Copied ✓';
+          setTimeout(() => (e.target.textContent = 'Copy Final'), 1500);
+        });
+      } catch (err) {
+        pipelineResultArea.innerHTML = `<div class="card" style="border-color:var(--red); color:#fca5a5;">❌ ${escapeHtml(err.message)}</div>`;
+      } finally {
+        runPipelineBtn.disabled = false;
+        runPipelineBtn.textContent = '🚀 تشغيل الـ Pipeline';
       }
     });
 

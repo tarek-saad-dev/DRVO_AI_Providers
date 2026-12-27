@@ -370,4 +370,8 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
   }
 });
 
+export function getProvidersRegistry() {
+  return PROVIDERS;
+}
+
 export default router;
