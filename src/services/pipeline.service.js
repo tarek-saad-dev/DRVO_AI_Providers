@@ -1,6 +1,7 @@
 import { env } from '../config/env.js';
 import { ROLES } from '../config/roles.js';
 import { getProvidersRegistry } from '../routes/unified.routes.js';
+import { recordProviderMetric } from './metrics.service.js';
 
 export const PIPELINE_PRESETS = {
   research_then_write: {
@@ -17,6 +18,11 @@ export const PIPELINE_PRESETS = {
     id: 'consensus',
     label: '🧠 إجماع 3 موديلات ← 💎 دمج أفضل إجابة',
     description: 'يبعت سؤالك لـ 3 موديلات بالتوازي ثم يدمج أفضل ما في كل رد في إجابة واحدة نهائية.'
+  },
+  custom: {
+    id: 'custom',
+    label: '🛠️ Pipeline مخصصة (Custom Chain)',
+    description: 'اختر بنفسك الموديل والدور والتعليمات لكل مرحلة بالتسلسل.'
   }
 };
 
@@ -70,10 +76,62 @@ async function runByRoleOrProvider({ role, provider, message, excludeProviders =
 export async function executePipeline({
   preset = 'draft_and_refine',
   message,
+  stages: customStages = [],
   timeoutMs = 90000
 }) {
   const totalStart = Date.now();
   const stages = [];
+
+  if (preset === 'custom') {
+    if (!Array.isArray(customStages) || customStages.length === 0) {
+      const err = new Error('Preset "custom" requires a non-empty "stages" array.');
+      err.statusCode = 400;
+      throw err;
+    }
+
+    let prevOutput = '';
+    for (let i = 0; i < customStages.length; i += 1) {
+      const cfg = customStages[i] || {};
+      const stagePrompt = cfg.instruction
+        ? `${cfg.instruction}\n\nUser Prompt:\n${message}${prevOutput ? `\n\nPrevious Stage Output:\n${prevOutput}` : ''}`
+        : prevOutput
+          ? `Improve and build upon the previous output for the user's request.\n\nUser Prompt:\n${message}\n\nPrevious Stage Output:\n${prevOutput}`
+          : message;
+
+      const sStart = Date.now();
+      const res = await runByRoleOrProvider({
+        role: cfg.role || undefined,
+        provider: cfg.provider && cfg.provider !== 'auto' ? cfg.provider : undefined,
+        message: stagePrompt,
+        timeoutMs
+      });
+
+      recordProviderMetric({
+        provider: res.provider,
+        ok: Boolean(res.reply),
+        durationMs: Date.now() - sStart,
+        chars: res.reply ? res.reply.length : 0
+      });
+
+      prevOutput = res.reply || prevOutput;
+      stages.push({
+        stage: i + 1,
+        name: cfg.name || `Stage ${i + 1}`,
+        role: cfg.role || cfg.provider || 'auto',
+        provider: res.provider,
+        durationSec: res.durationSec,
+        reply: res.reply
+      });
+    }
+
+    return {
+      ok: true,
+      preset: 'custom',
+      totalDurationSec: Number(((Date.now() - totalStart) / 1000).toFixed(1)),
+      stages,
+      finalReply: prevOutput
+    };
+  }
 
   if (preset === 'research_then_write') {
     // Stage 1: Live Web Research

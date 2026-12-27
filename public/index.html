@@ -762,6 +762,7 @@
           <label>
             🎯 Role (للوضع التلقائي auto):
             <select id="roleSelect" style="direction:rtl;">
+              <option value="smart" selected>🧠 تصنيف ذكي تلقائي (smart)</option>
               <option value="">عام (Auto Fallback)</option>
               <option value="coding">💻 برمجة وكود (coding)</option>
               <option value="research">🌐 بحث ومصادر (research)</option>
@@ -809,7 +810,16 @@
             <option value="draft_and_refine">💻 مسودة أولى ← 🔧 مراجعة وتحسين بموديل تاني (draft_and_refine)</option>
             <option value="research_then_write">🔍 بحث حي (Brave/iAsk) ← ✍️ صياغة نهائية (research_then_write)</option>
             <option value="consensus">🧠 إجماع 3 موديلات بالتوازي ← 💎 دمج أفضل إجابة (consensus)</option>
+            <option value="custom">🛠️ Pipeline مخصصة (اختر المراحل والموديلات بنفسك)</option>
           </select>
+        </div>
+
+        <div id="customStagesBox" style="display:none; flex-direction:column; gap:8px; margin-bottom:12px; padding:12px; border:1px solid var(--border); border-radius:10px; background:var(--panel-2);">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:13px; font-weight:700;">مراحل الـ Pipeline المخصصة (بالترتيب):</span>
+            <button class="btn-ghost" id="addStageBtn">+ إضافة مرحلة</button>
+          </div>
+          <div id="customStagesList" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
 
         <div style="display:flex; gap:10px; align-items:flex-end;">
@@ -1170,9 +1180,14 @@
       const list = state.providersMeta.filter((p) => p.inFallback || p.available);
       capTableBody.innerHTML = list
         .map((p) => {
+          const srv = p.metrics;
           const st = state.stats[p.name];
-          const avgSec = st && st.wins > 0 ? `${(st.totalSec / st.wins).toFixed(1)}s` : '—';
-          const winRate = st && st.runs > 0 ? `${Math.round((st.wins / st.runs) * 100)}% (${st.wins}/${st.runs})` : '—';
+          const avgSec = srv && srv.avgSec !== null
+            ? `${srv.avgSec}s`
+            : st && st.wins > 0 ? `${(st.totalSec / st.wins).toFixed(1)}s` : '—';
+          const winRate = srv && srv.runs > 0
+            ? `${srv.successRate}% (${srv.successes}/${srv.runs})`
+            : st && st.runs > 0 ? `${Math.round((st.wins / st.runs) * 100)}% (${st.wins}/${st.runs})` : '—';
           return `
             <tr>
               <td style="font-weight:700; direction:ltr; text-align:right;">${escapeHtml(p.label || p.name)}</td>
@@ -1189,10 +1204,11 @@
         .join('');
     }
 
-    resetStatsBtn.addEventListener('click', () => {
+    resetStatsBtn.addEventListener('click', async () => {
       state.stats = {};
       saveStats();
-      renderCapabilitiesTable();
+      await fetch('/api/v1/metrics', { method: 'DELETE' }).catch(() => {});
+      await loadStatus();
     });
 
     // ===== File Attachment =====
@@ -1598,6 +1614,36 @@
     const pipelinePrompt = document.getElementById('pipelinePrompt');
     const runPipelineBtn = document.getElementById('runPipelineBtn');
     const pipelineResultArea = document.getElementById('pipelineResultArea');
+    const customStagesBox = document.getElementById('customStagesBox');
+    const customStagesList = document.getElementById('customStagesList');
+    const addStageBtn = document.getElementById('addStageBtn');
+
+    function addCustomStageRow(defaultProvider = 'gemini', defaultInstruction = '') {
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex; flex-wrap:wrap; gap:8px; align-items:center;';
+      const providerOptions = ['gemini', 'groq', 'openrouter', 'chatgpt', 'brave', 'lumo', 'zai', 'deepseek', 'grepkit', 'iask', 'deepai', 'talkai', 'easemate']
+        .map((p) => `<option value="${p}" ${p === defaultProvider ? 'selected' : ''}>${p}</option>`)
+        .join('');
+      row.innerHTML = `
+        <select class="stage-provider" style="background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px; direction:ltr;">
+          ${providerOptions}
+        </select>
+        <input class="stage-instruction" type="text" value="${escapeHtml(defaultInstruction)}" placeholder="تعليمات المرحلة (مثال: راجع الكود وحسّن الأداء)" style="flex:1; min-width:200px; background:var(--panel); color:var(--text); border:1px solid var(--border); border-radius:8px; padding:7px 10px;" />
+        <button class="btn-ghost remove-stage-btn" title="حذف">✕</button>
+      `;
+      row.querySelector('.remove-stage-btn').addEventListener('click', () => row.remove());
+      customStagesList.appendChild(row);
+    }
+
+    addStageBtn.addEventListener('click', () => addCustomStageRow('groq', ''));
+    pipelinePreset.addEventListener('change', () => {
+      const isCustom = pipelinePreset.value === 'custom';
+      customStagesBox.style.display = isCustom ? 'flex' : 'none';
+      if (isCustom && customStagesList.children.length === 0) {
+        addCustomStageRow('gemini', 'اكتب حلاً أولياً كاملاً ومنظماً.');
+        addCustomStageRow('groq', 'راجع الحل السابق وأصلح أي أخطاء واجعله أوضح وأقصر.');
+      }
+    });
 
     runPipelineBtn.addEventListener('click', async () => {
       const msg = pipelinePrompt.value.trim();
@@ -1607,14 +1653,23 @@
       pipelineResultArea.innerHTML = `<div class="card" style="color:var(--muted);"><span class="spinner"></span> جاري تشغيل الـ Pipeline (${escapeHtml(pipelinePreset.value)})...</div>`;
 
       try {
+        const reqBody = {
+          preset: pipelinePreset.value,
+          message: msg,
+          timeoutMs: 90000
+        };
+        if (pipelinePreset.value === 'custom') {
+          reqBody.stages = [...customStagesList.children].map((row, idx) => ({
+            name: `Stage ${idx + 1}`,
+            provider: row.querySelector('.stage-provider').value,
+            instruction: row.querySelector('.stage-instruction').value.trim()
+          }));
+        }
+
         const res = await fetch('/api/v1/pipeline', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            preset: pipelinePreset.value,
-            message: msg,
-            timeoutMs: 90000
-          })
+          body: JSON.stringify(reqBody)
         });
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || `HTTP ${res.status}`);

@@ -1,7 +1,12 @@
 import { Router } from 'express';
 import { env } from '../config/env.js';
-import { ROLES } from '../config/roles.js';
+import { detectSmartRole, ROLES } from '../config/roles.js';
 import { resolveImageInput, uploadSingleImage } from '../middleware/upload.js';
+import {
+  getProviderMetricsSummary,
+  recordProviderMetric,
+  resetProviderMetrics
+} from '../services/metrics.service.js';
 import { buildApiProviders } from '../providers/api/apiProviders.js';
 import { runBravePrompt } from '../providers/brave/brave.service.js';
 import { runChatGptPrompt } from '../providers/chatgpt/chatgpt.service.js';
@@ -238,6 +243,7 @@ const PROVIDER_META = {
 };
 
 router.get('/providers', (_req, res) => {
+  const metrics = getProviderMetricsSummary();
   res.json({
     ok: true,
     fallbackOrder: env.fallbackOrder,
@@ -253,10 +259,23 @@ router.get('/providers', (_req, res) => {
         webSearch: Boolean(meta.webSearch),
         speedTier: meta.speedTier || 'medium',
         strengths: meta.strengths || '',
-        notes: meta.notes || ''
+        notes: meta.notes || '',
+        metrics: metrics[p.name] || null
       };
     })
   });
+});
+
+router.get('/metrics', (_req, res) => {
+  res.json({
+    ok: true,
+    metrics: getProviderMetricsSummary()
+  });
+});
+
+router.delete('/metrics', (_req, res) => {
+  resetProviderMetrics();
+  res.json({ ok: true, message: 'Metrics reset.' });
 });
 
 router.get('/roles', (_req, res) => {
@@ -305,16 +324,40 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
           error: `Unknown provider "${requestedProvider}". Supported: auto, ${Object.keys(PROVIDERS).join(', ')}.`
         });
       }
-      const result = await provider.run(payload);
-      return res.json(result);
+      const started = Date.now();
+      try {
+        const result = await provider.run(payload);
+        const ok = Boolean(result.ok && (!submit || (result.reply && result.reply.trim().length > 0)));
+        recordProviderMetric({
+          provider: provider.name,
+          ok,
+          durationMs: Date.now() - started,
+          chars: result.reply ? result.reply.length : 0,
+          error: ok ? null : result.warning || 'Empty reply'
+        });
+        return res.json(result);
+      } catch (err) {
+        recordProviderMetric({
+          provider: provider.name,
+          ok: false,
+          durationMs: Date.now() - started,
+          error: err.message
+        });
+        throw err;
+      }
     }
 
-    // Role-based or default fallback order
-    const roleConfig = requestedRole ? ROLES[requestedRole] : null;
-    if (requestedRole && !roleConfig) {
+    // Role-based (including "smart" auto-detection) or default fallback order
+    const resolvedRoleId =
+      requestedRole === 'smart'
+        ? detectSmartRole({ message, hasImage: Boolean(image) })
+        : requestedRole;
+
+    const roleConfig = resolvedRoleId ? ROLES[resolvedRoleId] : null;
+    if (resolvedRoleId && !roleConfig) {
       return res.status(400).json({
         ok: false,
-        error: `Unknown role "${requestedRole}". Supported roles: ${Object.keys(ROLES).join(', ')}.`
+        error: `Unknown role "${requestedRole}". Supported roles: smart, ${Object.keys(ROLES).join(', ')}.`
       });
     }
 
@@ -333,22 +376,45 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
 
     const attempts = [];
     for (const provider of candidates) {
+      const started = Date.now();
       try {
         const result = await provider.run(payload);
         if (!submit || (result.reply && result.reply.trim().length > 0)) {
+          recordProviderMetric({
+            provider: provider.name,
+            ok: true,
+            durationMs: Date.now() - started,
+            chars: result.reply ? result.reply.length : 0
+          });
           return res.json({
             ...result,
-            mode: roleConfig ? `role:${roleConfig.id}` : 'auto',
+            mode: requestedRole === 'smart'
+              ? `smart:${roleConfig.id}`
+              : roleConfig
+                ? `role:${roleConfig.id}`
+                : 'auto',
             role: roleConfig ? roleConfig.id : null,
             attempts: [...attempts, { provider: provider.name, ok: true }]
           });
         }
+        recordProviderMetric({
+          provider: provider.name,
+          ok: false,
+          durationMs: Date.now() - started,
+          error: result.warning || 'Empty reply returned.'
+        });
         attempts.push({
           provider: provider.name,
           ok: false,
           error: result.warning || 'Empty reply returned.'
         });
       } catch (err) {
+        recordProviderMetric({
+          provider: provider.name,
+          ok: false,
+          durationMs: Date.now() - started,
+          error: err.message
+        });
         attempts.push({
           provider: provider.name,
           ok: false,

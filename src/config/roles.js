@@ -35,3 +35,43 @@ export const ROLES = {
     order: ['groq', 'cerebras', 'gemini', 'cloudflare', 'openrouter', 'talkai', 'easemate', 'chatgpt', 'deepai']
   }
 };
+
+/**
+ * Lightweight zero-latency heuristic classifier for role="smart".
+ */
+export function detectSmartRole({ message = '', hasImage = false }) {
+  if (hasImage) return 'vision';
+
+  const text = String(message || '').trim();
+  const lower = text.toLowerCase();
+
+  // Coding / technical signals
+  if (
+    /```|\b(html|css|javascript|typescript|python|react|node\.?js|express|sql|api|docker|nginx|git|bug|error|function|class|regex|json|php|laravel|flutter|dart)\b|كود|برمج|دالة|موقع|ويبسايت|تطبيق|سيرفر|قاعدة بيانات|باك اند|فرونت اند/i.test(
+      text
+    )
+  ) {
+    return 'coding';
+  }
+
+  // Live research / current events / factual lookup signals
+  if (
+    /\b(latest|today|2025|2026|2027|news|price|weather|stock|compare|search|source|who won|current)\b|أخبار|سعر|اليوم|النهارده|أحدث|ابحث|مصدر|مقارنة أسعار|الطقس/i.test(
+      lower
+    )
+  ) {
+    return 'research';
+  }
+
+  // Short / quick questions -> fast
+  if (text.length <= 60) {
+    return 'fast';
+  }
+
+  // Arabic long-form prose -> arabic
+  if (/[\u0600-\u06FF]/.test(text)) {
+    return 'arabic';
+  }
+
+  return 'fast';
+}

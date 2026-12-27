@@ -17,6 +17,7 @@ router.post('/pipeline', async (req, res, next) => {
     const preset = typeof body.preset === 'string' && body.preset.trim()
       ? body.preset.trim().toLowerCase()
       : 'draft_and_refine';
+    const stages = Array.isArray(body.stages) ? body.stages : [];
     const timeoutMs = Number(body.timeoutMs) || 90000;
 
     if (!message) {
@@ -26,7 +27,7 @@ router.post('/pipeline', async (req, res, next) => {
       });
     }
 
-    const result = await executePipeline({ preset, message, timeoutMs });
+    const result = await executePipeline({ preset, message, stages, timeoutMs });
     return res.json(result);
   } catch (error) {
     return next(error);
