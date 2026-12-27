@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DRVO Auth Console — Real Chrome & Warm Tabs</title>
+  <style>
+    :root {
+      --bg: #0b0f1a;
+      --card: #121829;
+      --border: #1f2a44;
+      --text: #e8eefc;
+      --muted: #8ea0c6;
+      --accent: #6366f1;
+      --green: #10b981;
+      --yellow: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 18px;
+    }
+    .container { max-width: 1320px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 10px; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 0.78rem; padding: 4px 10px; border-radius: 999px;
+      background: #1b243b; border: 1px solid var(--border);
+    }
+    .badge.ok { border-color: rgba(16,185,129,.5); color: #6ee7b7; }
+    .badge.warn { border-color: rgba(245,158,11,.5); color: #fcd34d; }
+    .badge.err { border-color: rgba(239,68,68,.5); color: #fca5a5; }
+    .btn {
+      border: none; border-radius: 10px; padding: 9px 15px;
+      font-weight: 600; cursor: pointer; font-size: 0.88rem;
+      background: #1f2942; color: var(--text); transition: .15s;
+    }
+    .btn:hover { filter: brightness(1.15); }
+    .btn.primary { background: var(--accent); color: #fff; }
+    .btn.takeover { background: var(--yellow); color: #111; }
+    .btn.resume { background: var(--green); color: #052e16; }
+    .btn.danger { background: rgba(239,68,68,.2); color: #fca5a5; border: 1px solid rgba(239,68,68,.4); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+    @media (max-width: 980px) { .grid-2 { grid-template-columns: 1fr; } }
+    .auth-gate {
+      max-width: 460px; margin: 80px auto; text-align: center;
+    }
+    input[type="password"], input[type="text"] {
+      width: 100%; padding: 11px 13px; border-radius: 10px;
+      border: 1px solid var(--border); background: #0d1322; color: var(--text);
+      font-size: 0.92rem; margin: 10px 0;
+    }
+    .quick-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .vnc-frame {
+      width: 100%; height: 560px; border: 2px solid var(--border);
+      border-radius: 12px; background: #050810;
+    }
+    .vnc-frame.active { border-color: var(--yellow); box-shadow: 0 0 0 3px rgba(245,158,11,.2); }
+    .vnc-placeholder {
+      height: 360px; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; text-align: center; color: var(--muted);
+      border: 1px dashed var(--border); border-radius: 12px; padding: 20px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: right; padding: 9px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; direction: ltr; display: inline-block; }
+    .toast {
+      position: fixed; bottom: 18px; left: 18px; z-index: 99;
+      background: #172038; border: 1px solid var(--accent); color: #fff;
+      padding: 10px 16px; border-radius: 10px; display: none; font-size: 0.88rem;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Token Gate -->
+    <div id="authGate" class="card auth-gate">
+      <h2>🔐 DRVO Admin Auth Console</h2>
+      <p style="color:var(--muted);font-size:0.9rem">
+        أدخل قيمة <span class="mono">AUTH_CONSOLE_TOKEN</span> من ملف <span class="mono">.env</span> للتحكم في Real Chrome والـ Warm Tabs.
+      </p>
+      <input id="tokenInput" type="password" placeholder="AUTH_CONSOLE_TOKEN..." />
+      <button class="btn primary" style="width:100%" onclick="saveTokenAndLoad()">دخول</button>
+      <p id="authError" style="color:#fca5a5;font-size:0.85rem;margin-top:10px"></p>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="dashboard" class="hidden">
+      <header>
+        <div>
+          <h1>
+            <span>🧠 DRVO Real Chrome Auth Console</span>
+            <span id="chromeBadge" class="badge">...</span>
+            <span id="takeoverBadge" class="badge hidden"></span>
+          </h1>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <a class="btn" href="/playground/" style="text-decoration:none">← الرجوع للـ Studio</a>
+          <button id="btnTakeover" class="btn takeover" onclick="startTakeover()">🖐️ المتصفح معاك</button>
+          <button id="btnResume" class="btn resume hidden" onclick="finishTakeover()">✅ خلصت، كمل</button>
+          <button class="btn" onclick="refreshStatus()">🔄 تحديث</button>
+          <button class="btn danger" onclick="logout()">خروج</button>
+        </div>
+      </header>
+
+      <div class="grid-2">
+        <!-- Left: noVNC Live Browser -->
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+            <strong>🖥️ شاشة Real Chrome الحقيقي (Display :20)</strong>
+            <span id="takeoverHint" style="font-size:0.82rem;color:var(--muted)">
+              اضغط «المتصفح معاك» لتسجيل الدخول في Qwen / Claude / Mistral / Grok / Gemini مرة واحدة
+            </span>
+          </div>
+
+          <div id="vncContainer"></div>
+
+          <div style="margin-top:12px">
+            <div style="font-size:0.82rem;color:var(--muted);margin-bottom:6px">فتح سريع لتسجيل الدخول (يبدأ وضع «المتصفح معاك» تلقائياً):</div>
+            <div id="quickProviders" class="quick-bar"></div>
+          </div>
+        </div>
+
+        <!-- Right: Warm Tabs + Circuits -->
+        <div>
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
+              <strong>🔥 Warm Tab Pool Status</strong>
+              <button class="btn" style="padding:5px 10px;font-size:0.78rem" onclick="resetCircuits()">♻️ Reset Circuits</button>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Provider</th>
+                  <th>الحالة</th>
+                  <th>Turns</th>
+                  <th>إجراء</th>
+                </tr>
+              </thead>
+              <tbody id="tabsTable"></tbody>
+            </table>
+          </div>
+
+          <div class="card">
+            <strong>⚡ Circuit Breakers</strong>
+            <div id="circuitsBox" style="margin-top:10px;font-size:0.84rem;color:var(--muted)">لا توجد Circuits مفتوحة حالياً.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'drvo_auth_console_token';
+    let token = sessionStorage.getItem(STORAGE_KEY) || '';
+    let pollTimer = null;
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => (el.style.display = 'none'), 3500);
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch('/api/v1/auth-console' + path, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          'x-auth-token': token,
+          ...(options.headers || {})
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    async function saveTokenAndLoad() {
+      const input = document.getElementById('tokenInput').value.trim();
+      if (!input) return;
+      token = input;
+      document.getElementById('authError').textContent = '';
+      try {
+        await refreshStatus();
+        sessionStorage.setItem(STORAGE_KEY, token);
+        document.getElementById('authGate').classList.add('hidden');
+        document.getElementById('dashboard').classList.remove('hidden');
+        clearInterval(pollTimer);
+        pollTimer = setInterval(refreshStatus, 6000);
+      } catch (err) {
+        document.getElementById('authError').textContent = err.message;
+      }
+    }
+
+    function logout() {
+      sessionStorage.removeItem(STORAGE_KEY);
+      token = '';
+      clearInterval(pollTimer);
+      document.getElementById('dashboard').classList.add('hidden');
+      document.getElementById('authGate').classList.remove('hidden');
+    }
+
+    function statusClass(s) {
+      if (s === 'IDLE_WARM') return 'ok';
+      if (s === 'BUSY' || s === 'STREAMING' || s === 'BOOTING' || s === 'RECYCLING') return 'warn';
+      if (s === 'NEEDS_AUTH' || s === 'COOLDOWN') return 'err';
+      return '';
+    }
+
+    async function refreshStatus() {
+      const data = await api('/status');
+      const { chrome, tabs, circuits, providers } = data;
+
+      const chromeBadge = document.getElementById('chromeBadge');
+      if (!chrome.configured) {
+        chromeBadge.className = 'badge warn';
+        chromeBadge.textContent = '⚠️ Real Chrome غير مفعّل (اضبط REAL_CHROME_CDP_URL)';
+      } else if (chrome.connected) {
+        chromeBadge.className = 'badge ok';
+        chromeBadge.textContent = `🟢 Chrome Connected (${chrome.openTabs || 0} tabs)`;
+      } else {
+        chromeBadge.className = 'badge err';
+        chromeBadge.textContent = '🔴 Chrome Disconnected';
+      }
+
+      const takeoverBadge = document.getElementById('takeoverBadge');
+      const btnTakeover = document.getElementById('btnTakeover');
+      const btnResume = document.getElementById('btnResume');
+
+      if (chrome.takeoverActive) {
+        takeoverBadge.className = 'badge warn';
+        takeoverBadge.textContent = '🖐️ المتصفح معاك — الأتمتة متوقفة مؤقتاً';
+        btnTakeover.classList.add('hidden');
+        btnResume.classList.remove('hidden');
+      } else {
+        takeoverBadge.className = 'badge hidden';
+        btnTakeover.classList.remove('hidden');
+        btnResume.classList.add('hidden');
+      }
+
+      // Render noVNC iframe once
+      const vncBox = document.getElementById('vncContainer');
+      if (chrome.novncUrl) {
+        let iframe = vncBox.querySelector('iframe');
+        if (!iframe) {
+          iframe = document.createElement('iframe');
+          iframe.src = chrome.novncUrl;
+          iframe.className = 'vnc-frame';
+          vncBox.innerHTML = '';
+          vncBox.appendChild(iframe);
+        }
+        iframe.classList.toggle('active', Boolean(chrome.takeoverActive));
+      } else {
+        vncBox.innerHTML = `
+          <div class="vnc-placeholder">
+            <div style="font-size:1.6rem;margin-bottom:8px">🖥️</div>
+            <div>شغّل سكربت <span class="mono">bash scripts/setup-auth-chrome.sh</span> على الـ VPS</div>
+            <div style="margin-top:6px;font-size:0.82rem">واضبط <span class="mono">AUTH_CONSOLE_NOVNC_URL=/auth-vnc/vnc.html?autoconnect=true&resize=scale</span> في <span class="mono">.env</span> لعرض شاشة المتصفح مباشرة هنا.</div>
+          </div>`;
+      }
+
+      // Quick open provider buttons
+      const quickEl = document.getElementById('quickProviders');
+      quickEl.innerHTML = providers
+        .map(
+          (p) =>
+            `<button class="btn" onclick="startTakeover('${p.name}')">🔗 فتح ${p.label}</button>`
+        )
+        .join('');
+
+      // Warm Tabs table
+      const tbody = document.getElementById('tabsTable');
+      tbody.innerHTML = tabs
+        .map(
+          (t) => `
+          <tr>
+            <td>
+              <strong>${t.name}</strong>
+              ${t.boundSessionId ? `<div style="font-size:0.72rem;color:#93c5fd">session: ${t.boundSessionId}</div>` : ''}
+              ${t.lastError ? `<div style="font-size:0.72rem;color:#fca5a5">${t.lastError.slice(0, 70)}</div>` : ''}
+            </td>
+            <td><span class="badge ${statusClass(t.status)}">${t.status}</span></td>
+            <td class="mono">${t.turns}/${t.maxTurns} (${t.ageMinutes}m)</td>
+            <td>
+              <button class="btn" style="padding:4px 8px;font-size:0.75rem" onclick="warmupTab('${t.name}')">Warm</button>
+              <button class="btn" style="padding:4px 8px;font-size:0.75rem" onclick="recycleTab('${t.name}')">♻️</button>
+            </td>
+          </tr>`
+        )
+        .join('');
+
+      // Circuits
+      const circuitEntries = Object.entries(circuits || {}).filter(([, c]) => c.status !== 'CLOSED');
+      const circuitsBox = document.getElementById('circuitsBox');
+      if (circuitEntries.length === 0) {
+        circuitsBox.innerHTML = '<span style="color:#6ee7b7">✅ كل الـ Providers صحية (All Circuits CLOSED)</span>';
+      } else {
+        circuitsBox.innerHTML = circuitEntries
+          .map(
+            ([name, c]) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid var(--border)">
+              <div>
+                <strong>${name}</strong> <span class="badge err">${c.status} (${c.retryAfterSec}s)</span>
+                <div style="font-size:0.76rem;color:#fca5a5;margin-top:3px">${c.lastError || ''}</div>
+              </div>
+              <button class="btn" style="padding:4px 9px;font-size:0.75rem" onclick="resetCircuits('${name}')">Reset</button>
+            </div>`
+          )
+          .join('');
+      }
+    }
+
+    async function startTakeover(provider = '') {
+      try {
+        await api('/takeover/start', {
+          method: 'POST',
+          body: JSON.stringify(provider ? { provider } : {})
+        });
+        showToast(provider ? `تم فتح ${provider} — المتصفح معاك الآن` : 'وضع «المتصفح معاك» مفعّل الآن');
+        await refreshStatus();
+      } catch (err) {
+        showToast('❌ ' + err.message);
+      }
+    }
+
+    async function finishTakeover() {
+      try {
+        await api('/takeover/finish', { method: 'POST', body: '{}' });
+        showToast('✅ تم استئناف الأتمتة وفحص التابات');
+        await refreshStatus();
+      } catch (err) {
+        showToast('❌ ' + err.message);
+      }
+    }
+
+    async function warmupTab(provider) {
+      try {
+        showToast(`جاري تسخين ${provider}...`);
+        await api(`/tabs/${provider}/warmup`, { method: 'POST', body: '{}' });
+        showToast(`🔥 ${provider} جاهز الآن!`);
+        await refreshStatus();
+      } catch (err) {
+        showToast('⚠️ ' + err.message);
+        await refreshStatus();
+      }
+    }
+
+    async function recycleTab(provider) {
+      try {
+        await api(`/tabs/${provider}/recycle`, { method: 'POST', body: '{}' });
+        showToast(`♻️ تم إعادة تدوير ${provider}`);
+        await refreshStatus();
+      } catch (err) {
+        showToast('❌ ' + err.message);
+      }
+    }
+
+    async function resetCircuits(provider = '') {
+      try {
+        await api('/circuits/reset', {
+          method: 'POST',
+          body: JSON.stringify(provider ? { provider } : {})
+        });
+        showToast('♻️ تم تصفير الـ Circuit Breakers');
+        await refreshStatus();
+      } catch (err) {
+        showToast('❌ ' + err.message);
+      }
+    }
+
+    if (token) {
+      document.getElementById('tokenInput').value = token;
+      saveTokenAndLoad();
+    }
+  </script>
+</body>
+</html>

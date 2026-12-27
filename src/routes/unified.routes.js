@@ -8,6 +8,11 @@ import {
   resetProviderMetrics
 } from '../services/metrics.service.js';
 import { buildApiProviders } from '../providers/api/apiProviders.js';
+import {
+  buildWarmOnlyProviders,
+  runHybridDomProvider,
+  WARM_PROVIDER_CONFIGS
+} from '../providers/warm/warmProviders.js';
 import { runBravePrompt } from '../providers/brave/brave.service.js';
 import { runChatGptPrompt } from '../providers/chatgpt/chatgpt.service.js';
 import { runDeepAiPrompt } from '../providers/deepai/deepai.service.js';
@@ -21,19 +26,28 @@ import { runGrepKitPrompt } from '../providers/grepkit/grepkit.service.js';
 import { runIaskPrompt } from '../providers/iask/iask.service.js';
 import { runLumoPrompt } from '../providers/lumo/lumo.service.js';
 import { runPlaiPrompt } from '../providers/plai/plai.service.js';
+import { isQwenSessionConfigured, runQwenPrompt } from '../providers/qwen/qwen.service.js';
 import { runTalkAiPrompt } from '../providers/talkai/talkai.service.js';
 import { runZaiPrompt } from '../providers/zai/zai.service.js';
+import {
+  canAttemptProvider,
+  getAllCircuitStates,
+  recordProviderFailure,
+  recordProviderSuccess
+} from '../utils/circuitBreaker.js';
+import { isWarmProviderEnabled } from '../utils/warmTabPool.js';
 
 const router = Router();
 
 const PROVIDERS = {
   ...buildApiProviders(),
+  ...buildWarmOnlyProviders(),
   chatgpt: {
     name: 'chatgpt',
     transport: 'dom',
     supportsImages: true,
     isAvailable: () => true,
-    run: runChatGptPrompt
+    run: (payload) => runHybridDomProvider('chatgpt', payload, runChatGptPrompt)
   },
   zai: {
     name: 'zai',
@@ -53,8 +67,8 @@ const PROVIDERS = {
     name: 'deepseek',
     transport: 'dom',
     supportsImages: true,
-    isAvailable: () => isDeepSeekSessionConfigured(),
-    run: runDeepSeekPrompt
+    isAvailable: () => isWarmProviderEnabled('deepseek') || isDeepSeekSessionConfigured(),
+    run: (payload) => runHybridDomProvider('deepseek', payload, runDeepSeekPrompt)
   },
   grepkit: {
     name: 'grepkit',
@@ -111,6 +125,13 @@ const PROVIDERS = {
     supportsImages: true,
     isAvailable: () => true,
     run: runDuckAiPrompt
+  },
+  qwen: {
+    name: 'qwen',
+    transport: 'dom',
+    supportsImages: true,
+    isAvailable: () => isWarmProviderEnabled('qwen') || isQwenSessionConfigured(),
+    run: (payload) => runHybridDomProvider('qwen', payload, runQwenPrompt)
   }
 };
 
@@ -239,20 +260,57 @@ const PROVIDER_META = {
     webSearch: false,
     strengths: 'خصوصية عالية',
     notes: 'موقوف من auto بسبب حظر صامت لـ Datacenter IPs'
+  },
+  qwen: {
+    label: 'Qwen Chat',
+    speedTier: 'fast',
+    webSearch: false,
+    strengths: WARM_PROVIDER_CONFIGS.qwen.strengths,
+    notes: WARM_PROVIDER_CONFIGS.qwen.notes
+  },
+  claude: {
+    label: WARM_PROVIDER_CONFIGS.claude.label,
+    speedTier: WARM_PROVIDER_CONFIGS.claude.speedTier,
+    webSearch: WARM_PROVIDER_CONFIGS.claude.webSearch,
+    strengths: WARM_PROVIDER_CONFIGS.claude.strengths,
+    notes: WARM_PROVIDER_CONFIGS.claude.notes
+  },
+  mistral: {
+    label: WARM_PROVIDER_CONFIGS.mistral.label,
+    speedTier: WARM_PROVIDER_CONFIGS.mistral.speedTier,
+    webSearch: WARM_PROVIDER_CONFIGS.mistral.webSearch,
+    strengths: WARM_PROVIDER_CONFIGS.mistral.strengths,
+    notes: WARM_PROVIDER_CONFIGS.mistral.notes
+  },
+  grok: {
+    label: WARM_PROVIDER_CONFIGS.grok.label,
+    speedTier: WARM_PROVIDER_CONFIGS.grok.speedTier,
+    webSearch: WARM_PROVIDER_CONFIGS.grok.webSearch,
+    strengths: WARM_PROVIDER_CONFIGS.grok.strengths,
+    notes: WARM_PROVIDER_CONFIGS.grok.notes
+  },
+  'gemini-web': {
+    label: WARM_PROVIDER_CONFIGS['gemini-web'].label,
+    speedTier: WARM_PROVIDER_CONFIGS['gemini-web'].speedTier,
+    webSearch: WARM_PROVIDER_CONFIGS['gemini-web'].webSearch,
+    strengths: WARM_PROVIDER_CONFIGS['gemini-web'].strengths,
+    notes: WARM_PROVIDER_CONFIGS['gemini-web'].notes
   }
 };
 
 router.get('/providers', (_req, res) => {
   const metrics = getProviderMetricsSummary();
+  const circuits = getAllCircuitStates();
   res.json({
     ok: true,
     fallbackOrder: env.fallbackOrder,
     providers: Object.values(PROVIDERS).map((p) => {
       const meta = PROVIDER_META[p.name] || {};
+      const warmEnabled = isWarmProviderEnabled(p.name);
       return {
         name: p.name,
         label: meta.label || p.name,
-        transport: p.transport || 'dom',
+        transport: warmEnabled ? 'warm-dom' : p.transport || 'dom',
         available: p.isAvailable(),
         inFallback: env.fallbackOrder.includes(p.name),
         supportsImages: p.supportsImages,
@@ -260,6 +318,7 @@ router.get('/providers', (_req, res) => {
         speedTier: meta.speedTier || 'medium',
         strengths: meta.strengths || '',
         notes: meta.notes || '',
+        circuit: circuits[p.name] || { status: 'CLOSED', consecutiveFailures: 0, retryAfterSec: 0 },
         metrics: metrics[p.name] || null
       };
     })
@@ -363,9 +422,13 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
 
     const orderList = roleConfig ? roleConfig.order : env.fallbackOrder;
 
-    const candidates = orderList
+    const allCandidates = orderList
       .map((name) => PROVIDERS[name])
       .filter((p) => p && p.isAvailable() && (!image || p.supportsImages));
+
+    // Skip providers whose circuit breaker is currently OPEN (fallback to all if every circuit is open)
+    const healthyCandidates = allCandidates.filter((p) => canAttemptProvider(p.name).allowed);
+    const candidates = healthyCandidates.length > 0 ? healthyCandidates : allCandidates;
 
     if (candidates.length === 0) {
       return res.status(503).json({
@@ -380,6 +443,7 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
       try {
         const result = await provider.run(payload);
         if (!submit || (result.reply && result.reply.trim().length > 0)) {
+          recordProviderSuccess(provider.name);
           recordProviderMetric({
             provider: provider.name,
             ok: true,
@@ -397,6 +461,7 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
             attempts: [...attempts, { provider: provider.name, ok: true }]
           });
         }
+        recordProviderFailure(provider.name, result.warning || 'Empty reply returned.');
         recordProviderMetric({
           provider: provider.name,
           ok: false,
@@ -409,6 +474,7 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
           error: result.warning || 'Empty reply returned.'
         });
       } catch (err) {
+        recordProviderFailure(provider.name, err);
         recordProviderMetric({
           provider: provider.name,
           ok: false,

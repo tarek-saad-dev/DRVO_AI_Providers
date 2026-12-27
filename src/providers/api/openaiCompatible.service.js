@@ -21,38 +21,12 @@ async function discoverFirstChatModel(baseUrl, apiKey, extraHeaders = {}) {
   }
 }
 
-/**
- * Generic OpenAI-compatible Chat Completions client powering fast, zero-browser
- * Free-Tier API providers (GroqCloud, Cerebras Cloud, OpenRouter, Google Gemini, Cloudflare Workers AI).
- */
-export async function runOpenAiCompatiblePrompt({
-  providerName,
-  baseUrl,
-  apiKey,
-  model,
-  message = '',
-  image = null,
-  supportsImages = false,
-  timeoutMs = 45000,
-  extraHeaders = {},
-  autoDiscoverModelOn404 = false
-}) {
-  if (!apiKey) {
-    const err = new Error(`Provider "${providerName}" is not configured (missing API key in .env).`);
-    err.statusCode = 401;
-    throw err;
-  }
-
-  if (image && !supportsImages) {
-    const err = new Error(
-      `API provider "${providerName}" is configured for text-only. Use "gemini", "chatgpt", "deepseek", "grepkit", or "auto" for images.`
-    );
-    err.statusCode = 400;
-    throw err;
+function buildMessagesPayload({ messages, message, image, supportsImages }) {
+  if (Array.isArray(messages) && messages.length > 0) {
+    return messages;
   }
 
   let content = message;
-
   if (image && supportsImages) {
     let buffer;
     let mimeType = 'image/png';
@@ -73,11 +47,147 @@ export async function runOpenAiCompatiblePrompt({
     ];
   }
 
+  return [{ role: 'user', content }];
+}
+
+/**
+ * Parses an upstream OpenAI SSE stream and invokes `onChunk(textDelta)` live.
+ * Also reassembles content and streamed tool_calls for the final return value.
+ */
+async function consumeSseResponse(response, onChunk) {
+  const reader = response.body?.getReader();
+  if (!reader) return { reply: '', toolCalls: null, finishReason: 'stop', model: null };
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let fullContent = '';
+  let finishReason = 'stop';
+  let actualModel = null;
+  const toolCallsByIndex = new Map();
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || !line.startsWith('data:')) continue;
+      const dataStr = line.slice(5).trim();
+      if (dataStr === '[DONE]') continue;
+
+      let parsed;
+      try {
+        parsed = JSON.parse(dataStr);
+      } catch {
+        continue;
+      }
+
+      if (parsed.model) actualModel = parsed.model;
+      const choice = parsed.choices?.[0];
+      if (!choice) continue;
+      if (choice.finish_reason) finishReason = choice.finish_reason;
+
+      const delta = choice.delta || {};
+      if (typeof delta.content === 'string' && delta.content.length > 0) {
+        fullContent += delta.content;
+        if (typeof onChunk === 'function') {
+          onChunk(delta.content);
+        }
+      }
+
+      if (Array.isArray(delta.tool_calls)) {
+        for (const tc of delta.tool_calls) {
+          const idx = tc.index ?? 0;
+          const existing = toolCallsByIndex.get(idx) || {
+            id: tc.id || `call_${idx}`,
+            type: 'function',
+            function: { name: '', arguments: '' }
+          };
+          if (tc.id) existing.id = tc.id;
+          if (tc.function?.name) existing.function.name += tc.function.name;
+          if (tc.function?.arguments) existing.function.arguments += tc.function.arguments;
+          toolCallsByIndex.set(idx, existing);
+        }
+      }
+    }
+  }
+
+  const toolCalls = toolCallsByIndex.size > 0 ? [...toolCallsByIndex.values()] : null;
+  return {
+    reply: fullContent.trim() || null,
+    toolCalls,
+    finishReason: toolCalls ? 'tool_calls' : finishReason,
+    model: actualModel
+  };
+}
+
+/**
+ * Generic OpenAI-compatible Chat Completions client powering fast, zero-browser
+ * Free-Tier API providers (GroqCloud, Cerebras Cloud, OpenRouter, Google Gemini, Cloudflare Workers AI).
+ */
+export async function runOpenAiCompatiblePrompt({
+  providerName,
+  baseUrl,
+  apiKey,
+  model,
+  message = '',
+  messages = null,
+  image = null,
+  tools = null,
+  toolChoice = null,
+  responseFormat = null,
+  temperature = undefined,
+  maxTokens = 4096,
+  stream = false,
+  onChunk = null,
+  supportsImages = false,
+  timeoutMs = 45000,
+  extraHeaders = {},
+  autoDiscoverModelOn404 = false
+}) {
+  if (!apiKey) {
+    const err = new Error(`Provider "${providerName}" is not configured (missing API key in .env).`);
+    err.statusCode = 401;
+    throw err;
+  }
+
+  if (image && !supportsImages) {
+    const err = new Error(
+      `API provider "${providerName}" is configured for text-only. Use "gemini", "chatgpt", "qwen", "deepseek", "grepkit", or "auto" for images.`
+    );
+    err.statusCode = 400;
+    throw err;
+  }
+
+  const finalMessages = buildMessagesPayload({ messages, message, image, supportsImages });
+  const shouldStream = Boolean(stream && typeof onChunk === 'function');
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const sendRequest = async (targetModel) => {
+      const reqBody = {
+        model: targetModel,
+        max_tokens: maxTokens || 4096,
+        messages: finalMessages
+      };
+      if (typeof temperature === 'number') reqBody.temperature = temperature;
+      if (Array.isArray(tools) && tools.length > 0) {
+        reqBody.tools = tools;
+        if (toolChoice !== undefined && toolChoice !== null) reqBody.tool_choice = toolChoice;
+      }
+      if (responseFormat && typeof responseFormat === 'object') {
+        reqBody.response_format = responseFormat;
+      }
+      if (shouldStream) {
+        reqBody.stream = true;
+      }
+
       const response = await fetch(baseUrl, {
         method: 'POST',
         headers: {
@@ -85,23 +195,24 @@ export async function runOpenAiCompatiblePrompt({
           Authorization: `Bearer ${apiKey}`,
           ...extraHeaders
         },
-        body: JSON.stringify({
-          model: targetModel,
-          max_tokens: 4096,
-          messages: [{ role: 'user', content }]
-        }),
+        body: JSON.stringify(reqBody),
         signal: controller.signal
       });
+
+      if (shouldStream && response.ok) {
+        return { response, data: null, targetModel, streamed: true };
+      }
+
       const data = await response.json().catch(() => ({}));
-      return { response, data, targetModel };
+      return { response, data, targetModel, streamed: false };
     };
 
-    let { response, data, targetModel } = await sendRequest(model);
+    let { response, data, targetModel, streamed } = await sendRequest(model);
 
     if (response.status === 404 && autoDiscoverModelOn404) {
       const discovered = await discoverFirstChatModel(baseUrl, apiKey, extraHeaders);
       if (discovered && discovered !== model) {
-        ({ response, data, targetModel } = await sendRequest(discovered));
+        ({ response, data, targetModel, streamed } = await sendRequest(discovered));
       }
     }
 
@@ -112,7 +223,25 @@ export async function runOpenAiCompatiblePrompt({
       throw err;
     }
 
-    const reply = data?.choices?.[0]?.message?.content?.trim() || null;
+    if (streamed) {
+      const streamRes = await consumeSseResponse(response, onChunk);
+      return {
+        ok: true,
+        provider: providerName,
+        transport: 'api',
+        model: streamRes.model || targetModel,
+        submitted: true,
+        steps: [{ action: 'api_stream', target: baseUrl, model: targetModel }],
+        reply: streamRes.reply,
+        toolCalls: streamRes.toolCalls,
+        finishReason: streamRes.finishReason
+      };
+    }
+
+    const choice = data?.choices?.[0] || {};
+    const msgObj = choice.message || {};
+    const reply = typeof msgObj.content === 'string' ? msgObj.content.trim() : null;
+    const toolCalls = Array.isArray(msgObj.tool_calls) && msgObj.tool_calls.length > 0 ? msgObj.tool_calls : null;
 
     return {
       ok: true,
@@ -121,7 +250,10 @@ export async function runOpenAiCompatiblePrompt({
       model: data?.model || targetModel,
       submitted: true,
       steps: [{ action: 'api_request', target: baseUrl, model: targetModel }],
-      reply
+      reply,
+      toolCalls,
+      finishReason: choice.finish_reason || (toolCalls ? 'tool_calls' : 'stop'),
+      usage: data?.usage || null
     };
   } finally {
     clearTimeout(timer);

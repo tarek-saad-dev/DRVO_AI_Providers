@@ -17,7 +17,7 @@ module.exports = {
         HOST: '127.0.0.1',
         PLAYWRIGHT_HEADLESS: 'false',
         MAX_CONCURRENT_JOBS: 3,
-        FALLBACK_ORDER: 'groq,cerebras,gemini,openrouter,cloudflare,chatgpt,zai,lumo,deepseek,grepkit,brave,talkai,easemate,iask,deepai'
+        FALLBACK_ORDER: 'groq,cerebras,gemini,openrouter,cloudflare,qwen,claude,mistral,grok,gemini-web,chatgpt,zai,lumo,deepseek,grepkit,brave,talkai,easemate,iask,deepai'
       }
     }
   ]

@@ -8,7 +8,7 @@ export const ROLES = {
     id: 'coding',
     label: '💻 برمجة وكود (Coding)',
     description: 'أفضل الموديلات لكتابة الكود الكامل وتصحيح الأخطاء بدون تقطيع',
-    order: ['gemini', 'chatgpt', 'lumo', 'groq', 'openrouter', 'deepseek', 'talkai', 'easemate', 'grepkit', 'iask', 'deepai']
+    order: ['gemini', 'chatgpt', 'lumo', 'groq', 'openrouter', 'deepseek', 'qwen', 'talkai', 'easemate', 'grepkit', 'iask', 'deepai']
   },
   research: {
     id: 'research',
@@ -20,19 +20,51 @@ export const ROLES = {
     id: 'vision',
     label: '🖼️ تحليل الصور والملفات (Vision)',
     description: 'الموديلات التي تدعم رفع الصور وتحليلها بدقة',
-    order: ['gemini', 'chatgpt', 'deepseek', 'grepkit', 'talkai', 'easemate']
+    order: ['gemini', 'chatgpt', 'qwen', 'deepseek', 'grepkit', 'talkai', 'easemate']
   },
   arabic: {
     id: 'arabic',
     label: '✍️ كتابة ومحادثة عربية (Arabic)',
     description: 'أفضل الموديلات في الصياغة العربية والمصرية الطبيعية',
-    order: ['chatgpt', 'lumo', 'gemini', 'zai', 'groq', 'deepseek', 'talkai', 'easemate', 'openrouter', 'deepai']
+    order: ['chatgpt', 'lumo', 'gemini', 'zai', 'groq', 'deepseek', 'qwen', 'talkai', 'easemate', 'openrouter', 'deepai']
   },
   fast: {
     id: 'fast',
     label: '⚡ أسرع رد ممكن (Fast)',
     description: 'أسرع الموديلات استجابة (أقل من 3 ثواني عبر APIs ثم أسرع DOM)',
     order: ['groq', 'cerebras', 'gemini', 'cloudflare', 'openrouter', 'talkai', 'easemate', 'chatgpt', 'deepai']
+  },
+
+  // --- Instinct Autonomous Agent Roles ---
+  'agent-act': {
+    id: 'agent-act',
+    label: '🤖 Agent Act (خطوات سريعة < 2s)',
+    description: 'قرارات Click/Type السريعة داخل Instinct Agent Loop',
+    order: ['groq', 'cerebras', 'gemini', 'openrouter', 'mistral', 'qwen', 'chatgpt', 'talkai', 'deepai']
+  },
+  'agent-vision': {
+    id: 'agent-vision',
+    label: '👁️ Agent Vision (تحليل الشاشة)',
+    description: 'تحليل Screenshots وتحديد العناصر بدقة بصرية عالية لـ Instinct',
+    order: ['gemini', 'chatgpt', 'qwen', 'claude', 'gemini-web', 'deepseek', 'grepkit', 'talkai', 'easemate']
+  },
+  'agent-plan': {
+    id: 'agent-plan',
+    label: '🧠 Agent Plan (تخطيط واستنتاج عميق)',
+    description: 'تخطيط المهام المعقدة والبرمجة العميقة في Instinct',
+    order: ['claude', 'qwen', 'gemini', 'chatgpt', 'deepseek', 'mistral', 'grok', 'gemini-web', 'openrouter', 'lumo']
+  },
+  'agent-research': {
+    id: 'agent-research',
+    label: '🔎 Agent Research (بحث ويب حي)',
+    description: 'جمع معلومات حديثة من الويب دون استهلاك متصفح Instinct',
+    order: ['brave', 'grok', 'iask', 'chatgpt', 'gemini', 'lumo', 'openrouter']
+  },
+  'agent-extract': {
+    id: 'agent-extract',
+    label: '📦 Agent Extract (HTML/JSON نظيف)',
+    description: 'استخراج البيانات وتحويل النصوص و HTML إلى JSON منظم بسرعة',
+    order: ['groq', 'cerebras', 'gemini', 'openrouter', 'cloudflare', 'lumo', 'qwen', 'mistral']
   }
 };
 

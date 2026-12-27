@@ -19,7 +19,7 @@ export const env = {
   maxConcurrentJobs: parseIntSafe(process.env.MAX_CONCURRENT_JOBS, 3),
   fallbackOrder: (
     process.env.FALLBACK_ORDER ||
-    'groq,cerebras,gemini,openrouter,cloudflare,chatgpt,zai,lumo,deepseek,grepkit,brave,talkai,easemate,iask,deepai'
+    'groq,cerebras,gemini,openrouter,cloudflare,qwen,claude,mistral,grok,gemini-web,chatgpt,zai,lumo,deepseek,grepkit,brave,talkai,easemate,iask,deepai'
   )
     .split(',')
     .map((s) => s.trim().toLowerCase())
@@ -30,6 +30,29 @@ export const env = {
   deepseekSessionBase64: process.env.DEEPSEEK_SESSION_BASE64 || '',
   deepseekEmail: process.env.DEEPSEEK_EMAIL || '',
   deepseekPassword: process.env.DEEPSEEK_PASSWORD || '',
+  qwenSessionPath: process.env.QWEN_SESSION_PATH || 'data/qwen-session.json',
+  qwenSessionBase64: process.env.QWEN_SESSION_BASE64 || '',
+
+  // Circuit Breaker tuning
+  circuitFailureThreshold: parseIntSafe(process.env.CIRCUIT_FAILURE_THRESHOLD, 2),
+  circuitCooldownMs: parseIntSafe(process.env.CIRCUIT_COOLDOWN_MS, 300000),
+
+  // Tier 2: Dedicated Real Chrome (CDP) + Warm Tab Pool + Admin Auth Console (noVNC)
+  realChromeCdpUrl: (process.env.REAL_CHROME_CDP_URL || '').trim(),
+  warmTabEnabled: parseBool(
+    process.env.WARM_TAB_ENABLED,
+    Boolean((process.env.REAL_CHROME_CDP_URL || '').trim())
+  ),
+  warmTabMaxTurns: parseIntSafe(process.env.WARM_TAB_MAX_TURNS, 25),
+  warmTabMaxAgeMinutes: parseIntSafe(process.env.WARM_TAB_MAX_AGE_MINUTES, 60),
+  warmTabProviders: (
+    process.env.WARM_TAB_PROVIDERS || 'qwen,deepseek,mistral,claude,grok,gemini-web,chatgpt'
+  )
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean),
+  authConsoleToken: (process.env.AUTH_CONSOLE_TOKEN || '').trim(),
+  authConsoleNovncUrl: (process.env.AUTH_CONSOLE_NOVNC_URL || '').trim(),
 
   // Optional Free-Tier Official API keys (zero-browser, <1s responses when set)
   groqApiKey: process.env.GROQ_API_KEY || '',
