@@ -87,6 +87,7 @@ export async function runOpenAiCompatiblePrompt({
         },
         body: JSON.stringify({
           model: targetModel,
+          max_tokens: 4096,
           messages: [{ role: 'user', content }]
         }),
         signal: controller.signal

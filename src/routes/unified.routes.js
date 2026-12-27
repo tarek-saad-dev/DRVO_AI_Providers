@@ -98,16 +98,133 @@ function parseBool(value, defaultValue) {
   return String(value).toLowerCase() === 'true';
 }
 
+const PROVIDER_META = {
+  groq: {
+    label: 'Groq API',
+    speedTier: 'ultra-fast',
+    webSearch: false,
+    strengths: 'سرعة فائقة (1-3s)، ممتاز للنصوص والكود السريع',
+    notes: 'Free Tier بحدود يومية، يعمل عبر API مباشر بدون متصفح'
+  },
+  cerebras: {
+    label: 'Cerebras API',
+    speedTier: 'ultra-fast',
+    webSearch: false,
+    strengths: 'توليد فائق السرعة لـ Llama 70B',
+    notes: 'يتطلب CEREBRAS_API_KEY في .env'
+  },
+  gemini: {
+    label: 'Gemini API',
+    speedTier: 'fast',
+    webSearch: false,
+    strengths: 'سريع (1-4s)، يدعم الصور والنصوص العربية والكود الكامل بامتياز',
+    notes: 'Free Tier رسمي من Google AI Studio'
+  },
+  openrouter: {
+    label: 'OpenRouter API',
+    speedTier: 'medium',
+    webSearch: false,
+    strengths: 'راوتر مجاني (openrouter/free) يختار موديل مجاني متاح تلقائياً',
+    notes: 'جيد للكود الطويل والمهام المتنوعة'
+  },
+  cloudflare: {
+    label: 'Cloudflare AI',
+    speedTier: 'fast',
+    webSearch: false,
+    strengths: '10,000 Neurons مجانية يومياً على شبكة Cloudflare',
+    notes: 'يتطلب CLOUDFLARE_API_KEY + CLOUDFLARE_ACCOUNT_ID'
+  },
+  chatgpt: {
+    label: 'ChatGPT',
+    speedTier: 'medium',
+    webSearch: true,
+    strengths: 'جودة عالية جداً في العربي والكود + يدعم رفع الصور بدون تسجيل دخول',
+    notes: 'DOM Automation بدون API Key'
+  },
+  zai: {
+    label: 'Z.ai (GLM)',
+    speedTier: 'medium',
+    webSearch: false,
+    strengths: 'ممتاز للنصوص والمحادثات العربية بدون تسجيل دخول',
+    notes: 'النصوص فقط (الكود الطويل أحياناً يفتحه في Canvas منفصل)'
+  },
+  lumo: {
+    label: 'Lumo (Proton)',
+    speedTier: 'medium',
+    webSearch: false,
+    strengths: 'خصوصية عالية + كود HTML/JS كامل ونظيف جداً بالعربي',
+    notes: 'DOM Automation بدون تسجيل دخول'
+  },
+  deepseek: {
+    label: 'DeepSeek',
+    speedTier: 'slow',
+    webSearch: false,
+    strengths: 'قوي جداً في البرمجة والتحليل + يدعم صور وملفات',
+    notes: 'يعمل بجلسة محفوظة (قد يحتاج timeout أطول في الأكواد الطويلة)'
+  },
+  grepkit: {
+    label: 'GrepKit AI',
+    speedTier: 'medium',
+    webSearch: false,
+    strengths: 'يدعم الصور + إجابات مرتبة وواضحة بدون حساب (30 رسالة/يوم)',
+    notes: 'DOM Automation بدون تسجيل دخول'
+  },
+  brave: {
+    label: 'Brave AI',
+    speedTier: 'medium',
+    webSearch: true,
+    strengths: 'بحث ويب لحظي + إجابات سريعة بدون تسجيل دخول',
+    notes: 'ممتاز للأسئلة الحديثة والأخبار والمعلومات'
+  },
+  iask: {
+    label: 'iAsk AI',
+    speedTier: 'medium',
+    webSearch: true,
+    strengths: 'إجابات موثقة بمصادر + بحث ويب بدون تسجيل دخول',
+    notes: 'مناسب للبحث والأسئلة المعرفية والأكواد البسيطة'
+  },
+  deepai: {
+    label: 'DeepAI',
+    speedTier: 'medium',
+    webSearch: false,
+    strengths: 'مستقر جداً كـ Fallback أخير بدون تسجيل دخول',
+    notes: 'جودة أساسية جيدة للنصوص والأكواد القصيرة'
+  },
+  plai: {
+    label: 'PLAI Chat',
+    speedTier: 'slow',
+    webSearch: false,
+    strengths: 'موديلات متعددة',
+    notes: 'موقوف من auto بسبب Cloudflare Turnstile على IP السيرفر'
+  },
+  duckai: {
+    label: 'Duck.ai',
+    speedTier: 'slow',
+    webSearch: false,
+    strengths: 'خصوصية عالية',
+    notes: 'موقوف من auto بسبب حظر صامت لـ Datacenter IPs'
+  }
+};
+
 router.get('/providers', (_req, res) => {
   res.json({
     ok: true,
     fallbackOrder: env.fallbackOrder,
-    providers: Object.values(PROVIDERS).map((p) => ({
-      name: p.name,
-      transport: p.transport || 'dom',
-      available: p.isAvailable(),
-      supportsImages: p.supportsImages
-    }))
+    providers: Object.values(PROVIDERS).map((p) => {
+      const meta = PROVIDER_META[p.name] || {};
+      return {
+        name: p.name,
+        label: meta.label || p.name,
+        transport: p.transport || 'dom',
+        available: p.isAvailable(),
+        inFallback: env.fallbackOrder.includes(p.name),
+        supportsImages: p.supportsImages,
+        webSearch: Boolean(meta.webSearch),
+        speedTier: meta.speedTier || 'medium',
+        strengths: meta.strengths || '',
+        notes: meta.notes || ''
+      };
+    })
   });
 });
 

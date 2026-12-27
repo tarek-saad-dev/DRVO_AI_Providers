@@ -3,25 +3,29 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>DRVO AI Providers — Playground</title>
+  <title>DRVO AI Providers — Studio & Benchmark</title>
   <style>
     :root {
-      --bg: #0b0f17;
-      --panel: #121826;
-      --panel-2: #192235;
-      --border: #26324a;
-      --text: #e6edf7;
-      --muted: #93a4c3;
+      --bg: #080c14;
+      --panel: #101726;
+      --panel-2: #162035;
+      --panel-3: #1d2a44;
+      --border: #253451;
+      --text: #e9f0fa;
+      --muted: #8fa3c4;
       --accent: #6366f1;
-      --accent-hover: #4f46e5;
+      --accent-2: #4f46e5;
+      --teal: #0d9488;
       --green: #22c55e;
       --red: #ef4444;
       --amber: #f59e0b;
+      --code-bg: #070b12;
+      --radius: 14px;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
       background: var(--bg);
       color: var(--text);
       min-height: 100vh;
@@ -29,10 +33,15 @@
       flex-direction: column;
     }
 
+    /* ===== Header ===== */
     header {
-      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(16, 23, 38, 0.92);
+      backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
-      padding: 14px 20px;
+      padding: 12px 22px;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -44,8 +53,8 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      font-weight: 700;
-      font-size: 17px;
+      font-weight: 800;
+      font-size: 16px;
       direction: ltr;
     }
 
@@ -57,9 +66,30 @@
       box-shadow: 0 0 10px var(--green);
     }
 
-    .status-bar {
+    .nav-tabs {
       display: flex;
-      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .nav-tab {
+      background: var(--panel-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .nav-tab.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .header-meta {
+      display: flex;
       align-items: center;
       gap: 8px;
       direction: ltr;
@@ -69,7 +99,7 @@
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 5px 10px;
+      padding: 5px 11px;
       border-radius: 999px;
       background: var(--panel-2);
       border: 1px solid var(--border);
@@ -77,41 +107,46 @@
       color: var(--text);
     }
 
-    .pill .dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-    }
+    .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
     .dot.ok { background: var(--green); }
     .dot.off { background: var(--red); }
 
+    /* ===== Main Layout ===== */
     main {
-      max-width: 980px;
+      max-width: 1380px;
       width: 100%;
       margin: 0 auto;
-      padding: 18px 16px 24px;
+      padding: 18px 18px 130px;
       flex: 1;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 16px;
     }
 
-    .controls {
+    .view { display: none; flex-direction: column; gap: 16px; }
+    .view.active { display: flex; }
+
+    /* ===== Controls Card ===== */
+    .card {
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+
+    .controls-top {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
+      margin-bottom: 10px;
     }
 
     .provider-tabs {
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 7px;
       direction: ltr;
     }
 
@@ -119,167 +154,414 @@
       background: var(--panel-2);
       color: var(--muted);
       border: 1px solid var(--border);
-      padding: 7px 13px;
+      padding: 7px 12px;
       border-radius: 10px;
       cursor: pointer;
-      font-size: 13px;
-      font-weight: 600;
+      font-size: 12.5px;
+      font-weight: 700;
       transition: 0.15s;
       display: inline-flex;
       align-items: center;
       gap: 6px;
     }
-
     .provider-btn:hover { border-color: var(--accent); color: var(--text); }
     .provider-btn.active {
       background: var(--accent);
       border-color: var(--accent);
       color: #fff;
     }
-    .provider-btn.unavailable { opacity: 0.45; }
+    .provider-btn.unavailable { opacity: 0.4; }
 
-    .actions-right {
+    .sub-controls {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
+      gap: 10px;
+      font-size: 12.5px;
+      color: var(--muted);
+      padding-top: 10px;
+      border-top: 1px solid rgba(255,255,255,0.06);
     }
 
-    .btn-secondary {
+    .sub-controls input, .sub-controls select {
       background: var(--panel-2);
       color: var(--text);
       border: 1px solid var(--border);
-      padding: 7px 12px;
-      border-radius: 10px;
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      outline: none;
+      direction: ltr;
+    }
+
+    .btn-ghost {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 9px;
       cursor: pointer;
       font-size: 12px;
       font-weight: 600;
     }
-    .btn-secondary:hover { border-color: var(--accent); }
+    .btn-ghost:hover { border-color: var(--accent); }
 
-    .chat-box {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 16px;
-      flex: 1;
-      min-height: 360px;
-      max-height: 58vh;
-      overflow-y: auto;
+    /* ===== Feed & Runs ===== */
+    #runsContainer {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 18px;
     }
 
     .empty-state {
-      margin: auto;
       text-align: center;
+      padding: 60px 20px;
       color: var(--muted);
-      line-height: 1.8;
-      font-size: 14px;
+      line-height: 1.9;
+      font-size: 14.5px;
     }
 
-    .msg {
+    .run-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .run-prompt {
+      background: var(--panel-2);
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .run-prompt-text {
+      font-weight: 700;
+      font-size: 15px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .run-prompt img.thumb {
+      max-height: 54px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .view-toggle {
+      display: inline-flex;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 2px;
+    }
+    .view-toggle button {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .view-toggle button.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* ===== Speed Leaderboard ===== */
+    .leaderboard {
+      padding: 12px 18px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(8, 12, 20, 0.45);
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      max-width: 88%;
-      padding: 12px 14px;
-      border-radius: 14px;
-      line-height: 1.65;
-      font-size: 14px;
-      white-space: pre-wrap;
-      word-break: break-word;
+      gap: 8px;
     }
 
-    .msg.user {
-      align-self: flex-start;
-      background: #1e293b;
-      border: 1px solid #334155;
+    .lb-title {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
     }
 
-    .msg.assistant {
-      align-self: flex-end;
-      background: #131c2e;
+    .lb-bars {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 8px;
+      direction: ltr;
+    }
+
+    .lb-item {
+      background: var(--panel-2);
       border: 1px solid var(--border);
-      width: 100%;
-      max-width: 100%;
+      border-radius: 10px;
+      padding: 8px 10px;
+      cursor: pointer;
+      transition: 0.15s;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .lb-item:hover { border-color: var(--accent); }
+    .lb-item.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.25);
+    }
+    .lb-item.failed { border-color: rgba(239, 68, 68, 0.45); }
+
+    .lb-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
     }
 
-    .msg.error {
-      border-color: var(--red);
-      background: rgba(239, 68, 68, 0.08);
+    .lb-track {
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(255,255,255,0.07);
+      overflow: hidden;
+    }
+    .lb-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--green), var(--accent));
+      transition: width 0.35s ease;
+    }
+    .lb-fill.err { background: var(--red); }
+
+    .lb-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
     }
 
-    .msg-meta {
+    /* ===== Replies Area (Tabs vs Grid) ===== */
+    .replies-wrap {
+      padding: 16px 18px;
+    }
+
+    .replies-wrap.mode-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+      gap: 14px;
+    }
+
+    .replies-wrap.mode-tabs .reply-card { display: none; }
+    .replies-wrap.mode-tabs .reply-card.active-tab { display: flex; }
+
+    .reply-card {
+      background: #0d1422;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .reply-card.error { border-color: rgba(239, 68, 68, 0.6); }
+
+    .reply-head {
+      padding: 10px 14px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      direction: ltr;
+    }
+
+    .reply-head-left {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
       font-size: 12px;
       color: var(--muted);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-      padding-bottom: 6px;
-      margin-bottom: 4px;
-      direction: ltr;
     }
 
     .badge {
-      padding: 2px 8px;
+      padding: 3px 9px;
       border-radius: 6px;
-      font-weight: 700;
+      font-weight: 800;
       font-size: 11px;
-      background: rgba(99, 102, 241, 0.2);
-      color: #a5b4fc;
+      background: rgba(99, 102, 241, 0.22);
+      color: #c7d2fe;
       text-transform: uppercase;
     }
+    .badge.api { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .badge.err { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
 
-    .badge.err {
-      background: rgba(239, 68, 68, 0.2);
-      color: #fca5a5;
+    .reply-actions {
+      display: flex;
+      gap: 6px;
     }
 
-    .msg img.thumb {
-      max-width: 220px;
-      max-height: 160px;
-      border-radius: 8px;
+    .mini-btn {
+      background: var(--panel-3);
+      color: var(--text);
       border: 1px solid var(--border);
-      margin-top: 4px;
+      padding: 4px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+    .mini-btn:hover { border-color: var(--accent); }
+
+    /* ===== Formatted Markdown Body (RTL prose + LTR code!) ===== */
+    .reply-body {
+      padding: 16px 18px;
+      font-size: 14.5px;
+      line-height: 1.75;
+      overflow-y: auto;
+      max-height: 560px;
+      direction: auto;
+      unicode-bidi: plaintext;
     }
 
-    details {
-      margin-top: 8px;
-      border-top: 1px solid rgba(255, 255, 255, 0.06);
-      padding-top: 6px;
+    .replies-wrap.mode-tabs .reply-body {
+      max-height: none;
+    }
+
+    .reply-body h1, .reply-body h2, .reply-body h3, .reply-body h4 {
+      margin: 14px 0 8px;
+      color: #fff;
+      line-height: 1.35;
+    }
+    .reply-body h1 { font-size: 1.25rem; }
+    .reply-body h2 { font-size: 1.12rem; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 4px; }
+    .reply-body h3 { font-size: 1.02rem; color: #c7d2fe; }
+    .reply-body p { margin: 8px 0; }
+    .reply-body ul, .reply-body ol { margin: 8px 0; padding-inline-start: 22px; }
+    .reply-body li { margin: 4px 0; }
+    .reply-body blockquote {
+      border-inline-start: 3px solid var(--accent);
+      background: rgba(99, 102, 241, 0.08);
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin: 10px 0;
+      color: var(--muted);
+    }
+    .reply-body code.inline-code {
+      direction: ltr;
+      unicode-bidi: embed;
+      background: rgba(255,255,255,0.09);
+      color: #93c5fd;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+      font-size: 0.88em;
+    }
+
+    /* Code Blocks — ALWAYS LTR! */
+    .code-block {
+      direction: ltr !important;
+      text-align: left !important;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin: 12px 0;
+      overflow: hidden;
+    }
+
+    .code-head {
+      background: #111929;
+      border-bottom: 1px solid var(--border);
+      padding: 6px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-family: ui-monospace, Consolas, monospace;
+    }
+
+    .code-head-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .code-block pre {
+      margin: 0;
+      padding: 12px 14px;
+      overflow-x: auto;
+      font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+      font-size: 12.8px;
+      line-height: 1.55;
+      color: #dbeafe;
+      direction: ltr !important;
+      text-align: left !important;
+      tab-size: 2;
+    }
+
+    .md-table-wrap { overflow-x: auto; margin: 10px 0; }
+    .md-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    .md-table th, .md-table td {
+      border: 1px solid var(--border);
+      padding: 7px 10px;
+      text-align: start;
+    }
+    .md-table th { background: var(--panel-2); color: #fff; }
+
+    details.debug-box {
+      border-top: 1px solid var(--border);
+      padding: 8px 14px;
+      background: rgba(7, 11, 18, 0.5);
       direction: ltr;
       text-align: left;
     }
-
-    summary {
+    details.debug-box summary {
       cursor: pointer;
       font-size: 12px;
       color: var(--muted);
-      user-select: none;
     }
-
-    pre {
+    details.debug-box pre {
       margin-top: 8px;
-      background: #090d14;
+      background: var(--code-bg);
       padding: 10px;
       border-radius: 8px;
       overflow-x: auto;
-      font-size: 12px;
-      color: #cbd5e1;
+      font-size: 11.5px;
+      color: #94a3b8;
+      max-height: 260px;
     }
 
-    .composer {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 12px;
+    /* ===== Fixed Bottom Composer ===== */
+    .composer-dock {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 35;
+      background: rgba(11, 16, 28, 0.95);
+      backdrop-filter: blur(12px);
+      border-top: 1px solid var(--border);
+      padding: 12px 18px;
+    }
+
+    .composer-inner {
+      max-width: 1380px;
+      margin: 0 auto;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 8px;
     }
 
     .preview-row {
@@ -287,18 +569,12 @@
       align-items: center;
       gap: 10px;
       background: var(--panel-2);
-      padding: 8px 10px;
+      padding: 6px 10px;
       border-radius: 10px;
       border: 1px solid var(--border);
     }
-
     .preview-row.show { display: flex; }
-    .preview-row img {
-      width: 48px;
-      height: 48px;
-      object-fit: cover;
-      border-radius: 8px;
-    }
+    .preview-row img { width: 42px; height: 42px; object-fit: cover; border-radius: 7px; }
 
     .input-row {
       display: flex;
@@ -306,7 +582,7 @@
       align-items: flex-end;
     }
 
-    textarea {
+    .composer-dock textarea {
       flex: 1;
       background: var(--panel-2);
       color: var(--text);
@@ -315,138 +591,303 @@
       padding: 12px 14px;
       font-size: 14px;
       font-family: inherit;
-      resize: vertical;
-      min-height: 52px;
-      max-height: 160px;
+      resize: none;
+      min-height: 48px;
+      max-height: 140px;
       outline: none;
     }
-
-    textarea:focus { border-color: var(--accent); }
+    .composer-dock textarea:focus { border-color: var(--accent); }
 
     .btn-primary {
       background: var(--accent);
       color: #fff;
       border: none;
-      padding: 12px 18px;
+      padding: 12px 20px;
       border-radius: 12px;
       font-size: 14px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: 0.15s;
     }
-
-    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-primary:hover { background: var(--accent-2); }
     .btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .btn-all {
-      background: #0f766e;
+      background: var(--teal);
       color: #fff;
       border: none;
-      padding: 12px 14px;
+      padding: 12px 16px;
       border-radius: 12px;
-      font-size: 13px;
+      font-size: 13.5px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
     }
-    .btn-all:hover { background: #115e59; }
+    .btn-all:hover { background: #0f766e; }
     .btn-all:disabled { opacity: 0.5; cursor: not-allowed; }
 
     .icon-btn {
       background: var(--panel-2);
       color: var(--text);
       border: 1px solid var(--border);
-      padding: 12px 14px;
+      padding: 11px 14px;
       border-radius: 12px;
       cursor: pointer;
       font-size: 16px;
     }
     .icon-btn:hover { border-color: var(--accent); }
 
-    .copy-btn {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      padding: 2px 8px;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 11px;
+    /* ===== Capabilities Matrix Table ===== */
+    .matrix-wrap {
+      overflow-x: auto;
     }
-    .copy-btn:hover { color: var(--text); border-color: var(--accent); }
+    table.cap-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    table.cap-table th, table.cap-table td {
+      padding: 11px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+      vertical-align: middle;
+    }
+    table.cap-table th {
+      background: var(--panel-2);
+      color: #fff;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    table.cap-table tr:hover td { background: rgba(255,255,255,0.02); }
+
+    /* ===== Modals (Fullscreen Reader + Live HTML Preview) ===== */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(4, 7, 13, 0.82);
+      backdrop-filter: blur(6px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal-box {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      width: min(1150px, 96vw);
+      height: 88vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .modal-head {
+      padding: 12px 16px;
+      background: var(--panel-2);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 700;
+    }
+
+    .modal-content {
+      flex: 1;
+      overflow: auto;
+      padding: 18px 22px;
+    }
+
+    .modal-content iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #fff;
+      border-radius: 10px;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 13px;
+      height: 13px;
+      border: 2px solid rgba(255,255,255,0.2);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 720px) {
+      .replies-wrap.mode-grid { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
   <header>
     <div class="brand">
       <span class="brand-dot"></span>
-      <span>DRVO AI Providers Playground</span>
+      <span>DRVO AI Studio</span>
     </div>
-    <div class="status-bar" id="statusBar">
-      <span class="pill">Loading status...</span>
+
+    <div class="nav-tabs">
+      <button class="nav-tab active" data-view="playground">💬 Playground & المقارنة</button>
+      <button class="nav-tab" data-view="capabilities">📊 إمكانيات الموديلات والإحصائيات</button>
+    </div>
+
+    <div class="header-meta" id="headerMeta">
+      <span class="pill">Loading...</span>
     </div>
   </header>
 
   <main>
-    <section class="controls">
-      <div class="provider-tabs" id="providerTabs">
-        <button class="provider-btn active" data-provider="auto">⚡ auto (fallback)</button>
-        <button class="provider-btn" data-provider="chatgpt">ChatGPT</button>
-        <button class="provider-btn" data-provider="zai">Z.ai (GLM)</button>
-        <button class="provider-btn" data-provider="lumo">Lumo</button>
-        <button class="provider-btn" data-provider="deepseek">DeepSeek</button>
-        <button class="provider-btn" data-provider="grepkit">GrepKit</button>
-        <button class="provider-btn" data-provider="brave">Brave AI</button>
-        <button class="provider-btn" data-provider="iask">iAsk</button>
-        <button class="provider-btn" data-provider="deepai">DeepAI</button>
-        <button class="provider-btn" data-provider="groq">⚡ Groq API</button>
-        <button class="provider-btn" data-provider="cerebras">⚡ Cerebras API</button>
-        <button class="provider-btn" data-provider="gemini">⚡ Gemini API</button>
-        <button class="provider-btn" data-provider="openrouter">⚡ OpenRouter API</button>
-        <button class="provider-btn" data-provider="cloudflare">⚡ Cloudflare AI</button>
+    <!-- ===== VIEW 1: PLAYGROUND & COMPARE ===== -->
+    <section class="view active" id="view-playground">
+      <div class="card">
+        <div class="controls-top">
+          <div class="provider-tabs" id="providerTabs">
+            <button class="provider-btn active" data-provider="auto">⚡ auto (fallback)</button>
+          </div>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-ghost" id="refreshBtn">تحديث الحالة</button>
+            <button class="btn-ghost" id="clearBtn">مسح النتائج</button>
+          </div>
+        </div>
+
+        <div class="sub-controls">
+          <label>
+            المهلة (Timeout):
+            <select id="timeoutSelect">
+              <option value="45000">45s</option>
+              <option value="90000" selected>90s (للأكواد الطويلة)</option>
+              <option value="120000">120s</option>
+            </select>
+          </label>
+          <label id="modelOverrideWrap" style="display:none;">
+            موديل مخصص (اختياري للـ API):
+            <input id="modelInput" type="text" placeholder="مثال: gemini-2.5-pro أو qwen/qwen3-32b" style="width:240px;" />
+          </label>
+          <span style="margin-inline-start:auto; font-size:12px;">
+            💡 بلوكات الكود بتتعرض <b>LTR</b> تلقائياً مع زرار نسخ ومعاينة HTML حية
+          </span>
+        </div>
       </div>
-      <div class="actions-right">
-        <button class="btn-secondary" id="refreshBtn">تحديث الحالة</button>
-        <button class="btn-secondary" id="clearBtn">مسح الشات</button>
+
+      <div id="runsContainer">
+        <div class="empty-state" id="emptyState">
+          اختر Provider محدد (أو سيبها على <b>⚡ auto</b>)، اكتب سؤالك أو ارفع صورة واضغط <b>إرسال</b>.<br />
+          أو اضغط <b>«جرّب على الكل»</b> عشان تشوف <b>Leaderboard السرعة</b> وتقارن ردود وجودة كل الموديلات الشغالة مع بعض!
+        </div>
       </div>
     </section>
 
-    <section class="chat-box" id="chatBox">
-      <div class="empty-state" id="emptyState">
-        اختر الـ Provider فوق (أو سيبها على <b>auto</b>)، اكتب رسالتك أو ارفع صورة وجرّب مباشرة!<br />
-        تقدر كمان تضغط <b>«جرّب على الكل»</b> لمقارنة رد وسرعة كل الـ Providers المتاحة.
+    <!-- ===== VIEW 2: CAPABILITIES & BENCHMARK MATRIX ===== -->
+    <section class="view" id="view-capabilities">
+      <div class="card">
+        <div class="controls-top">
+          <div>
+            <h2 style="font-size:17px; margin-bottom:4px;">📊 دليل إمكانيات الـ Providers وإحصائياتك الحية</h2>
+            <p style="font-size:13px; color:var(--muted);">
+              بيجمع إمكانيات كل Provider (السرعة، الصور، البحث الحي، النوع) + إحصائيات تجاربك الفعلية من هذه الجلسة.
+            </p>
+          </div>
+          <button class="btn-ghost" id="resetStatsBtn">تصفير إحصائيات التجارب</button>
+        </div>
+
+        <div class="matrix-wrap">
+          <table class="cap-table">
+            <thead>
+              <tr>
+                <th>Provider</th>
+                <th>النوع</th>
+                <th>الحالة</th>
+                <th>صور 🖼️</th>
+                <th>بحث حي 🌐</th>
+                <th>متوسط السرعة (فعلي)</th>
+                <th>نسبة النجاح</th>
+                <th>نقاط القوة والملاحظات</th>
+              </tr>
+            </thead>
+            <tbody id="capTableBody"></tbody>
+          </table>
+        </div>
       </div>
     </section>
+  </main>
 
-    <section class="composer">
+  <!-- ===== FIXED COMPOSER ===== -->
+  <div class="composer-dock" id="composerDock">
+    <div class="composer-inner">
       <div class="preview-row" id="previewRow">
         <img id="previewImg" alt="preview" />
         <span id="previewName" style="font-size:13px; color:var(--muted); flex:1; direction:ltr;"></span>
-        <button class="btn-secondary" id="removeFileBtn">إزالة</button>
+        <button class="btn-ghost" id="removeFileBtn">إزالة</button>
       </div>
 
       <div class="input-row">
         <input type="file" id="fileInput" accept="image/*,.pdf,.txt,.md" hidden />
         <button class="icon-btn" id="attachBtn" title="إرفاق صورة أو ملف">📎</button>
-        <textarea id="promptInput" placeholder="اكتب رسالتك هنا... (Enter للإرسال، Shift+Enter لسطر جديد)"></textarea>
-        <button class="btn-all" id="sendAllBtn" title="إرسال لكل الـ Providers المتاحة ومقارنة الردود">جرّب على الكل</button>
+        <textarea id="promptInput" rows="1" placeholder="اكتب رسالتك هنا... (Enter للإرسال، Shift+Enter لسطر جديد)"></textarea>
+        <button class="btn-all" id="sendAllBtn" title="مقارنة كل الـ Providers المتاحة في الـ Fallback">⚡ جرّب على الكل</button>
         <button class="btn-primary" id="sendBtn">إرسال</button>
       </div>
-    </section>
-  </main>
+    </div>
+  </div>
+
+  <!-- ===== FULLSCREEN / HTML PREVIEW MODAL ===== -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span id="modalTitle">Preview</span>
+        <button class="btn-ghost" id="closeModalBtn">إغلاق ✕</button>
+      </div>
+      <div class="modal-content" id="modalContent"></div>
+    </div>
+  </div>
 
   <script>
+    const STATS_KEY = 'drvo_ai_benchmark_stats_v1';
+
     const state = {
       selectedProvider: 'auto',
       providersMeta: [],
-      availableProviders: ['chatgpt', 'zai', 'deepai'],
       file: null,
-      busy: false
+      busy: false,
+      stats: loadStats()
     };
 
-    const statusBar = document.getElementById('statusBar');
+    function loadStats() {
+      try { return JSON.parse(localStorage.getItem(STATS_KEY) || '{}'); }
+      catch { return {}; }
+    }
+    function saveStats() {
+      try { localStorage.setItem(STATS_KEY, JSON.stringify(state.stats)); } catch {}
+    }
+    function recordStat(provider, ok, elapsedSec, chars) {
+      if (!state.stats[provider]) {
+        state.stats[provider] = { runs: 0, wins: 0, totalSec: 0, minSec: null, totalChars: 0 };
+      }
+      const s = state.stats[provider];
+      s.runs += 1;
+      if (ok) {
+        s.wins += 1;
+        s.totalSec += elapsedSec;
+        s.minSec = s.minSec === null ? elapsedSec : Math.min(s.minSec, elapsedSec);
+        s.totalChars += chars;
+      }
+      saveStats();
+      renderCapabilitiesTable();
+    }
+
+    // ===== DOM Refs =====
+    const headerMeta = document.getElementById('headerMeta');
     const providerTabs = document.getElementById('providerTabs');
-    const chatBox = document.getElementById('chatBox');
+    const modelOverrideWrap = document.getElementById('modelOverrideWrap');
+    const modelInput = document.getElementById('modelInput');
+    const timeoutSelect = document.getElementById('timeoutSelect');
+    const runsContainer = document.getElementById('runsContainer');
     const emptyState = document.getElementById('emptyState');
     const promptInput = document.getElementById('promptInput');
     const fileInput = document.getElementById('fileInput');
@@ -459,7 +900,175 @@
     const sendAllBtn = document.getElementById('sendAllBtn');
     const refreshBtn = document.getElementById('refreshBtn');
     const clearBtn = document.getElementById('clearBtn');
+    const resetStatsBtn = document.getElementById('resetStatsBtn');
+    const capTableBody = document.getElementById('capTableBody');
+    const composerDock = document.getElementById('composerDock');
+    const modalBackdrop = document.getElementById('modalBackdrop');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalContent = document.getElementById('modalContent');
+    const closeModalBtn = document.getElementById('closeModalBtn');
 
+    // ===== Navigation Tabs =====
+    document.querySelectorAll('.nav-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.nav-tab').forEach((t) => t.classList.remove('active'));
+        document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+        tab.classList.add('active');
+        const target = tab.dataset.view;
+        document.getElementById(`view-${target}`).classList.add('active');
+        composerDock.style.display = target === 'playground' ? 'block' : 'none';
+      });
+    });
+
+    // ===== Safe Markdown + LTR Code Renderer =====
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function countCodeBlocks(md) {
+      const m = String(md || '').match(/```[\s\S]*?```/g);
+      return m ? m.length : 0;
+    }
+
+    function renderInline(text) {
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+)`/g, '<code class="inline-code">$1</code>');
+      s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+      return s;
+    }
+
+    function renderMarkdown(raw) {
+      const text = String(raw || '');
+      const codeBlocks = [];
+
+      // Extract fenced code blocks first so they stay pure LTR
+      const withPlaceholders = text.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+        const idx = codeBlocks.length;
+        const cleanLang = (lang || 'code').toLowerCase();
+        const trimmedCode = code.replace(/\n$/, '');
+        codeBlocks.push({ lang: cleanLang, code: trimmedCode });
+        return `\n@@CODE_BLOCK_${idx}@@\n`;
+      });
+
+      const lines = withPlaceholders.split('\n');
+      let html = '';
+      let inUl = false;
+      let inOl = false;
+
+      const closeLists = () => {
+        if (inUl) { html += '</ul>'; inUl = false; }
+        if (inOl) { html += '</ol>'; inOl = false; }
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        const cbMatch = trimmed.match(/^@@CODE_BLOCK_(\d+)@@$/);
+        if (cbMatch) {
+          closeLists();
+          const { lang, code } = codeBlocks[Number(cbMatch[1])];
+          const isHtml = lang === 'html' || /<!DOCTYPE html|<html/i.test(code);
+          const encoded = encodeURIComponent(code);
+          html += `
+            <div class="code-block">
+              <div class="code-head">
+                <span>${escapeHtml(lang)}</span>
+                <div class="code-head-actions">
+                  ${isHtml ? `<button class="mini-btn" data-preview-html="${encoded}">👁️ معاينة HTML</button>` : ''}
+                  <button class="mini-btn" data-copy-code="${encoded}">Copy Code</button>
+                </div>
+              </div>
+              <pre><code>${escapeHtml(code)}</code></pre>
+            </div>
+          `;
+          continue;
+        }
+
+        if (!trimmed) {
+          closeLists();
+          continue;
+        }
+
+        if (/^---+$/.test(trimmed)) {
+          closeLists();
+          html += '<hr style="border:0; border-top:1px solid var(--border); margin:12px 0;">';
+          continue;
+        }
+
+        const hMatch = trimmed.match(/^(#{1,4})\s+(.+)$/);
+        if (hMatch) {
+          closeLists();
+          const lvl = hMatch[1].length;
+          html += `<h${lvl}>${renderInline(hMatch[2])}</h${lvl}>`;
+          continue;
+        }
+
+        if (trimmed.startsWith('>')) {
+          closeLists();
+          html += `<blockquote>${renderInline(trimmed.replace(/^>\s?/, ''))}</blockquote>`;
+          continue;
+        }
+
+        const ulMatch = trimmed.match(/^[-*•]\s+(.+)$/);
+        if (ulMatch) {
+          if (inOl) { html += '</ol>'; inOl = false; }
+          if (!inUl) { html += '<ul>'; inUl = true; }
+          html += `<li>${renderInline(ulMatch[1])}</li>`;
+          continue;
+        }
+
+        const olMatch = trimmed.match(/^\d+[.)]\s+(.+)$/);
+        if (olMatch) {
+          if (inUl) { html += '</ul>'; inUl = false; }
+          if (!inOl) { html += '<ol>'; inOl = true; }
+          html += `<li>${renderInline(olMatch[1])}</li>`;
+          continue;
+        }
+
+        closeLists();
+        html += `<p>${renderInline(line)}</p>`;
+      }
+
+      closeLists();
+      return html;
+    }
+
+    // Delegate Copy Code & Preview HTML buttons globally
+    document.addEventListener('click', (e) => {
+      const copyBtn = e.target.closest('[data-copy-code]');
+      if (copyBtn) {
+        const code = decodeURIComponent(copyBtn.dataset.copyCode);
+        navigator.clipboard.writeText(code);
+        copyBtn.textContent = 'Copied ✓';
+        setTimeout(() => (copyBtn.textContent = 'Copy Code'), 1500);
+        return;
+      }
+
+      const prevBtn = e.target.closest('[data-preview-html]');
+      if (prevBtn) {
+        const code = decodeURIComponent(prevBtn.dataset.previewHtml);
+        modalTitle.textContent = '👁️ Live HTML Preview (Sandboxed)';
+        modalContent.innerHTML = '';
+        const iframe = document.createElement('iframe');
+        iframe.sandbox = 'allow-scripts';
+        iframe.srcdoc = code;
+        modalContent.appendChild(iframe);
+        modalBackdrop.classList.add('open');
+      }
+    });
+
+    closeModalBtn.addEventListener('click', () => modalBackdrop.classList.remove('open'));
+    modalBackdrop.addEventListener('click', (e) => {
+      if (e.target === modalBackdrop) modalBackdrop.classList.remove('open');
+    });
+
+    // ===== Load Providers & Status =====
     async function loadStatus() {
       try {
         const [health, prov] = await Promise.all([
@@ -468,41 +1077,85 @@
         ]);
 
         state.providersMeta = prov.providers || [];
-        state.availableProviders = state.providersMeta
-          .filter((p) => p.available)
-          .map((p) => p.name);
-
+        const activeCount = state.providersMeta.filter((p) => p.available && p.inFallback).length;
         const q = health.queue || {};
-        statusBar.innerHTML = [
-          `<span class="pill"><span class="dot ok"></span>Queue: ${q.active ?? 0}/${q.maxConcurrent ?? '?'} (waiting: ${q.queued ?? 0})</span>`,
-          ...state.providersMeta.map(
-            (p) =>
-              `<span class="pill" title="${p.supportsImages ? 'Text + Image' : 'Text only'}"><span class="dot ${p.available ? 'ok' : 'off'}"></span>${p.name}${p.supportsImages ? ' 🖼️' : ''}</span>`
-          )
-        ].join('');
 
-        providerTabs.querySelectorAll('.provider-btn').forEach((btn) => {
-          const name = btn.dataset.provider;
-          if (name === 'auto') return;
-          const isAvail = state.availableProviders.includes(name);
-          btn.classList.toggle('unavailable', !isAvail);
-          btn.title = isAvail ? 'Available' : 'Not configured (missing session)';
-        });
-      } catch (err) {
-        statusBar.innerHTML = `<span class="pill"><span class="dot off"></span>Server unreachable</span>`;
+        headerMeta.innerHTML = `
+          <span class="pill"><span class="dot ok"></span>${activeCount} Active Providers</span>
+          <span class="pill">Queue: ${q.active ?? 0}/${q.maxConcurrent ?? '?'} (wait: ${q.queued ?? 0})</span>
+        `;
+
+        // Rebuild provider selector buttons (show fallback providers cleanly)
+        const visibleProviders = state.providersMeta.filter((p) => p.inFallback);
+        providerTabs.innerHTML =
+          `<button class="provider-btn ${state.selectedProvider === 'auto' ? 'active' : ''}" data-provider="auto">⚡ auto (fallback)</button>` +
+          visibleProviders
+            .map((p) => {
+              const icon = p.transport === 'api' ? '⚡ ' : '';
+              const imgIcon = p.supportsImages ? ' 🖼️' : '';
+              const cls = [
+                'provider-btn',
+                state.selectedProvider === p.name ? 'active' : '',
+                p.available ? '' : 'unavailable'
+              ].join(' ');
+              return `<button class="${cls}" data-provider="${p.name}" title="${escapeHtml(p.strengths)}">
+                <span class="dot ${p.available ? 'ok' : 'off'}"></span>${icon}${escapeHtml(p.label || p.name)}${imgIcon}
+              </button>`;
+            })
+            .join('');
+
+        updateModelOverrideVisibility();
+        renderCapabilitiesTable();
+      } catch {
+        headerMeta.innerHTML = `<span class="pill"><span class="dot off"></span>Server unreachable</span>`;
       }
+    }
+
+    function updateModelOverrideVisibility() {
+      const meta = state.providersMeta.find((p) => p.name === state.selectedProvider);
+      modelOverrideWrap.style.display = meta && meta.transport === 'api' ? 'inline-flex' : 'none';
     }
 
     providerTabs.addEventListener('click', (e) => {
       const btn = e.target.closest('.provider-btn');
       if (!btn) return;
+      state.selectedProvider = btn.dataset.provider;
       providerTabs.querySelectorAll('.provider-btn').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
-      state.selectedProvider = btn.dataset.provider;
+      updateModelOverrideVisibility();
     });
 
-    attachBtn.addEventListener('click', () => fileInput.click());
+    function renderCapabilitiesTable() {
+      const list = state.providersMeta.filter((p) => p.inFallback || p.available);
+      capTableBody.innerHTML = list
+        .map((p) => {
+          const st = state.stats[p.name];
+          const avgSec = st && st.wins > 0 ? `${(st.totalSec / st.wins).toFixed(1)}s` : '—';
+          const winRate = st && st.runs > 0 ? `${Math.round((st.wins / st.runs) * 100)}% (${st.wins}/${st.runs})` : '—';
+          return `
+            <tr>
+              <td style="font-weight:700; direction:ltr; text-align:right;">${escapeHtml(p.label || p.name)}</td>
+              <td><span class="badge ${p.transport === 'api' ? 'api' : ''}">${p.transport === 'api' ? '⚡ API' : '🌐 DOM'}</span></td>
+              <td><span class="dot ${p.available ? 'ok' : 'off'}"></span> ${p.available ? 'شغال' : 'غير مفعل'}</td>
+              <td>${p.supportsImages ? '✅' : '❌'}</td>
+              <td>${p.webSearch ? '✅' : '—'}</td>
+              <td style="direction:ltr; text-align:right;">${avgSec}</td>
+              <td style="direction:ltr; text-align:right;">${winRate}</td>
+              <td style="color:var(--muted); font-size:12.5px;">${escapeHtml(p.strengths)}<br><small style="opacity:.75">${escapeHtml(p.notes)}</small></td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
 
+    resetStatsBtn.addEventListener('click', () => {
+      state.stats = {};
+      saveStats();
+      renderCapabilitiesTable();
+    });
+
+    // ===== File Attachment =====
+    attachBtn.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', () => {
       const file = fileInput.files?.[0];
       if (!file) return;
@@ -523,120 +1176,261 @@
       previewRow.classList.remove('show');
       previewImg.src = '';
     }
-
     removeFileBtn.addEventListener('click', clearFile);
 
     clearBtn.addEventListener('click', () => {
-      chatBox.innerHTML = '';
-      chatBox.appendChild(emptyState);
+      runsContainer.innerHTML = '';
+      runsContainer.appendChild(emptyState);
       emptyState.style.display = 'block';
     });
-
     refreshBtn.addEventListener('click', loadStatus);
 
-    function appendUserMessage(text, file) {
+    // ===== Run & Comparison Builder =====
+    function createRunCard(message, file, targets) {
       emptyState.style.display = 'none';
-      const el = document.createElement('div');
-      el.className = 'msg user';
-      const content = document.createElement('div');
-      content.textContent = text || '(صورة فقط)';
-      el.appendChild(content);
+      const isMulti = targets.length > 1;
+      const runEl = document.createElement('div');
+      runEl.className = 'run-card';
 
-      if (file && file.type.startsWith('image/')) {
-        const img = document.createElement('img');
-        img.className = 'thumb';
-        img.src = URL.createObjectURL(file);
-        el.appendChild(img);
-      } else if (file) {
-        const tag = document.createElement('div');
-        tag.style.fontSize = '12px';
-        tag.style.color = 'var(--muted)';
-        tag.textContent = `📎 ${file.name}`;
-        el.appendChild(tag);
+      const thumbHtml = file && file.type.startsWith('image/')
+        ? `<img class="thumb" src="${URL.createObjectURL(file)}" alt="upload" />`
+        : file ? `<span class="pill">📎 ${escapeHtml(file.name)}</span>` : '';
+
+      runEl.innerHTML = `
+        <div class="run-prompt">
+          <div class="run-prompt-text">
+            <span>💬 ${escapeHtml(message || '(صورة فقط)')}</span>
+            ${thumbHtml}
+          </div>
+          ${isMulti ? `
+            <div class="view-toggle">
+              <button class="active" data-mode="tabs">📑 Focus Tabs</button>
+              <button data-mode="grid">▦ Side-by-Side</button>
+            </div>
+          ` : ''}
+        </div>
+        ${isMulti ? `
+          <div class="leaderboard">
+            <div class="lb-title">
+              <span>🏆 لوحة المقارنة المباشرة (اضغط على أي موديل لعرض رده)</span>
+              <span class="lb-summary">جاري تشغيل ${targets.length} موديلات...</span>
+            </div>
+            <div class="lb-bars"></div>
+          </div>
+        ` : ''}
+        <div class="replies-wrap ${isMulti ? 'mode-tabs' : ''}"></div>
+      `;
+
+      const repliesWrap = runEl.querySelector('.replies-wrap');
+      const lbBars = runEl.querySelector('.lb-bars');
+      const lbSummary = runEl.querySelector('.lb-summary');
+
+      // View mode switcher
+      const toggle = runEl.querySelector('.view-toggle');
+      if (toggle) {
+        toggle.addEventListener('click', (e) => {
+          const btn = e.target.closest('button');
+          if (!btn) return;
+          toggle.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          repliesWrap.classList.toggle('mode-tabs', btn.dataset.mode === 'tabs');
+          repliesWrap.classList.toggle('mode-grid', btn.dataset.mode === 'grid');
+        });
       }
 
-      chatBox.appendChild(el);
-      chatBox.scrollTop = chatBox.scrollHeight;
-    }
+      const entries = new Map();
+      let selectedName = targets[0];
 
-    function createLoadingCard(label) {
-      const el = document.createElement('div');
-      el.className = 'msg assistant';
-      el.innerHTML = `
-        <div class="msg-meta">
-          <span class="badge">${label}</span>
-          <span>جاري انتظار الرد... ⏳</span>
-        </div>
-        <div style="color:var(--muted)">يتم فتح المتصفح وإرسال الطلب...</div>
-      `;
-      chatBox.appendChild(el);
-      chatBox.scrollTop = chatBox.scrollHeight;
-      return el;
-    }
+      function selectTab(name) {
+        selectedName = name;
+        entries.forEach((entry, key) => {
+          entry.card.classList.toggle('active-tab', key === name);
+          if (entry.lbItem) entry.lbItem.classList.toggle('selected', key === name);
+        });
+      }
 
-    function renderResponseCard(card, providerLabel, httpStatus, data, elapsedSec) {
-      const isOk = Boolean(data?.ok);
-      card.className = `msg assistant${isOk ? '' : ' error'}`;
+      function refreshLeaderboard() {
+        if (!lbBars) return;
+        const arr = [...entries.values()];
+        const done = arr.filter((x) => x.done);
+        const okDone = done.filter((x) => x.ok);
+        const maxTime = Math.max(...done.map((x) => x.elapsed || 0.1), 1);
 
-      const replyText = isOk
-        ? data.reply || data.warning || '(تم الإرسال بدون رد نصي)'
-        : data?.error || `HTTP ${httpStatus} Error`;
+        // Sort: finished OK by speed -> pending -> failed
+        arr.sort((a, b) => {
+          if (a.done && a.ok && (!b.done || !b.ok)) return -1;
+          if (b.done && b.ok && (!a.done || !a.ok)) return 1;
+          if (a.done && a.ok && b.done && b.ok) return a.elapsed - b.elapsed;
+          if (!a.done && b.done) return -1;
+          if (a.done && !b.done) return 1;
+          return 0;
+        });
 
-      const usedProvider = data?.provider || providerLabel;
+        const medals = ['🥇', '🥈', '🥉'];
+        arr.forEach((entry, idx) => {
+          lbBars.appendChild(entry.lbItem);
+          const pct = entry.done ? Math.max(8, Math.round((entry.elapsed / maxTime) * 100)) : 15;
+          const medal = entry.done && entry.ok && idx < 3 ? medals[idx] + ' ' : '';
+          entry.lbItem.classList.toggle('failed', entry.done && !entry.ok);
+          entry.lbItem.innerHTML = `
+            <div class="lb-row">
+              <span>${medal}${escapeHtml(entry.provider)}</span>
+              <span>${entry.done ? (entry.ok ? `⏱ ${entry.elapsed.toFixed(1)}s` : `❌ ${entry.status}`) : '<span class="spinner"></span>'}</span>
+            </div>
+            <div class="lb-track">
+              <div class="lb-fill ${entry.done && !entry.ok ? 'err' : ''}" style="width:${pct}%"></div>
+            </div>
+            <div class="lb-stats">
+              <span>${entry.done && entry.ok ? `📝 ${entry.chars} حرف · 💻 ${entry.codeCount} كود` : entry.done ? 'فشل' : 'ينتظر الرد...'}</span>
+              <span>${entry.transport === 'api' ? '⚡ API' : '🌐 DOM'}</span>
+            </div>
+          `;
+        });
 
-      card.innerHTML = `
-        <div class="msg-meta">
-          <div style="display:flex; align-items:center; gap:8px;">
-            <span class="badge ${isOk ? '' : 'err'}">${usedProvider}</span>
-            <span>HTTP ${httpStatus}</span>
-            <span>⏱ ${elapsedSec}s</span>
+        if (lbSummary) {
+          lbSummary.textContent = `اكتمل ${done.length}/${arr.length} — نجح ${okDone.length}`;
+        }
+      }
+
+      targets.forEach((name, idx) => {
+        const meta = state.providersMeta.find((p) => p.name === name);
+        const card = document.createElement('div');
+        card.className = `reply-card${idx === 0 ? ' active-tab' : ''}`;
+        card.innerHTML = `
+          <div class="reply-head">
+            <div class="reply-head-left">
+              <span class="badge ${meta?.transport === 'api' ? 'api' : ''}">${escapeHtml(name)}</span>
+              <span><span class="spinner"></span> جاري انتظار الرد...</span>
+            </div>
           </div>
-          <button class="copy-btn">Copy</button>
-        </div>
-        <div class="reply-body"></div>
-        <details>
-          <summary>عرض DOM Steps & Raw JSON</summary>
-          <pre></pre>
-        </details>
-      `;
+          <div class="reply-body" style="color:var(--muted);">يتم إرسال الطلب...</div>
+        `;
+        repliesWrap.appendChild(card);
 
-      card.querySelector('.reply-body').textContent = replyText;
-      card.querySelector('pre').textContent = JSON.stringify(data, null, 2);
-      card.querySelector('.copy-btn').addEventListener('click', (e) => {
-        navigator.clipboard.writeText(replyText);
-        e.target.textContent = 'Copied!';
-        setTimeout(() => (e.target.textContent = 'Copy'), 1500);
+        let lbItem = null;
+        if (lbBars) {
+          lbItem = document.createElement('div');
+          lbItem.className = `lb-item${idx === 0 ? ' selected' : ''}`;
+          lbItem.addEventListener('click', () => selectTab(name));
+          lbBars.appendChild(lbItem);
+        }
+
+        entries.set(name, {
+          provider: name,
+          transport: meta?.transport || 'dom',
+          card,
+          lbItem,
+          done: false,
+          ok: false,
+          elapsed: 0,
+          chars: 0,
+          codeCount: 0,
+          status: 0
+        });
       });
 
-      chatBox.scrollTop = chatBox.scrollHeight;
+      refreshLeaderboard();
+      runsContainer.prepend(runEl);
+
+      let firstWinnerPicked = false;
+
+      return {
+        update(name, httpStatus, data, elapsedSec) {
+          const entry = entries.get(name);
+          if (!entry) return;
+          const isOk = Boolean(data?.ok && data?.reply);
+          const replyText = isOk
+            ? data.reply
+            : data?.error || data?.warning || `HTTP ${httpStatus} Error`;
+
+          entry.done = true;
+          entry.ok = isOk;
+          entry.elapsed = elapsedSec;
+          entry.status = httpStatus;
+          entry.chars = isOk ? replyText.length : 0;
+          entry.codeCount = isOk ? countCodeBlocks(replyText) : 0;
+          entry.transport = data?.transport || entry.transport;
+
+          const usedProvider = data?.provider || name;
+          const modelTag = data?.model ? `<span class="pill" style="padding:2px 7px; font-size:11px;">${escapeHtml(data.model)}</span>` : '';
+
+          entry.card.className = `reply-card${entry.card.classList.contains('active-tab') ? ' active-tab' : ''}${isOk ? '' : ' error'}`;
+          entry.card.innerHTML = `
+            <div class="reply-head">
+              <div class="reply-head-left">
+                <span class="badge ${isOk ? (entry.transport === 'api' ? 'api' : '') : 'err'}">${escapeHtml(usedProvider)}</span>
+                ${modelTag}
+                <span>HTTP ${httpStatus}</span>
+                <span>⏱ ${elapsedSec.toFixed(1)}s</span>
+                ${isOk ? `<span>📝 ${entry.chars} حرف</span>` : ''}
+              </div>
+              <div class="reply-actions">
+                <button class="mini-btn expand-btn">⛶ تكبير</button>
+                <button class="mini-btn copy-all-btn">Copy</button>
+              </div>
+            </div>
+            <div class="reply-body">${isOk ? renderMarkdown(replyText) : `<p style="color:#fca5a5;">${escapeHtml(replyText)}</p>`}</div>
+            <details class="debug-box">
+              <summary>عرض DOM Steps & Raw JSON</summary>
+              <pre>${escapeHtml(JSON.stringify(data, null, 2))}</pre>
+            </details>
+          `;
+
+          entry.card.querySelector('.copy-all-btn').addEventListener('click', (e) => {
+            navigator.clipboard.writeText(replyText);
+            e.target.textContent = 'Copied ✓';
+            setTimeout(() => (e.target.textContent = 'Copy'), 1500);
+          });
+
+          entry.card.querySelector('.expand-btn').addEventListener('click', () => {
+            modalTitle.textContent = `${usedProvider} (${elapsedSec.toFixed(1)}s)`;
+            modalContent.innerHTML = `<div class="reply-body" style="max-height:none;">${isOk ? renderMarkdown(replyText) : escapeHtml(replyText)}</div>`;
+            modalBackdrop.classList.add('open');
+          });
+
+          recordStat(usedProvider, isOk, elapsedSec, entry.chars);
+          refreshLeaderboard();
+
+          // Auto-focus the fastest successful reply in Focus Tabs mode!
+          if (isMulti && isOk && !firstWinnerPicked) {
+            firstWinnerPicked = true;
+            selectTab(name);
+          }
+        }
+      };
     }
 
-    async function callProvider(provider, message, file) {
+    async function callProvider(provider, message, file, runController) {
       const started = performance.now();
-      const card = createLoadingCard(provider);
+      const timeoutMs = Number(timeoutSelect.value) || 90000;
+      const customModel = modelInput.value.trim();
 
       try {
         let res;
         if (file) {
           const form = new FormData();
           form.append('provider', provider);
+          form.append('timeoutMs', String(timeoutMs));
+          if (customModel && provider !== 'auto') form.append('model', customModel);
           if (message) form.append('message', message);
           form.append('image', file);
           res = await fetch('/api/v1/chat', { method: 'POST', body: form });
         } else {
+          const body = { provider, message, timeoutMs };
+          if (customModel && provider !== 'auto') body.model = customModel;
           res = await fetch('/api/v1/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ provider, message })
+            body: JSON.stringify(body)
           });
         }
 
         const data = await res.json().catch(() => ({ ok: false, error: 'Invalid JSON response' }));
-        const elapsed = ((performance.now() - started) / 1000).toFixed(1);
-        renderResponseCard(card, provider, res.status, data, elapsed);
+        const elapsed = (performance.now() - started) / 1000;
+        runController.update(provider, res.status, data, elapsed);
       } catch (err) {
-        const elapsed = ((performance.now() - started) / 1000).toFixed(1);
-        renderResponseCard(card, provider, 0, { ok: false, error: err.message }, elapsed);
+        const elapsed = (performance.now() - started) / 1000;
+        runController.update(provider, 0, { ok: false, error: err.message }, elapsed);
       } finally {
         loadStatus();
       }
@@ -654,21 +1448,21 @@
       const file = state.file;
       if (!message && !file) return;
 
-      appendUserMessage(message, file);
+      const targets = all
+        ? state.providersMeta
+            .filter((p) => p.available && p.inFallback && (!file || p.supportsImages))
+            .map((p) => p.name)
+        : [state.selectedProvider];
+
+      const finalTargets = targets.length ? targets : ['chatgpt'];
+      const runController = createRunCard(message, file, finalTargets);
+
       promptInput.value = '';
       clearFile();
       setBusy(true);
 
       try {
-        if (all) {
-          const targets = state.providersMeta
-            .filter((p) => p.available && (!file || p.supportsImages))
-            .map((p) => p.name);
-          const list = targets.length ? targets : ['chatgpt'];
-          await Promise.all(list.map((p) => callProvider(p, message, file)));
-        } else {
-          await callProvider(state.selectedProvider, message, file);
-        }
+        await Promise.all(finalTargets.map((p) => callProvider(p, message, file, runController)));
       } finally {
         setBusy(false);
       }
