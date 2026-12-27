@@ -82,6 +82,16 @@ CHROME_ARGS=(
   --no-default-browser-check
   --disable-dev-shm-usage
   --disable-gpu
+  --disable-background-timer-throttling
+  --disable-renderer-backgrounding
+  --disable-backgrounding-occluded-windows
+  --disable-extensions
+  --disable-component-extensions-with-background-pages
+  --disable-background-networking
+  --disable-sync
+  --metrics-recording-only
+  --disable-default-apps
+  --mute-audio
   --password-store=basic
   --hide-crash-restore-bubble
   --lang="${BROWSER_LANG:-ar}"

@@ -20,7 +20,8 @@ export function buildApiProviders() {
           ...payload,
           model: payload.model || env.groqModel,
           supportsImages: false,
-          autoDiscoverModelOn404: true
+          autoDiscoverModelOn404: true,
+          fallbackModelsOn429: ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'openai/gpt-oss-120b']
         })
     },
     cerebras: {

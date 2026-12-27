@@ -374,10 +374,20 @@ router.post('/chat/completions', async (req, res, next) => {
         }
 
         // Standard JSON OpenAI chat.completion response
+        res.setHeader('X-DRVO-Engine-Version', rawResult.engineVersion || 'v3');
         res.setHeader('X-DRVO-Provider', provider.name);
         res.setHeader('X-DRVO-Transport', rawResult.transport || provider.transport || 'dom');
         res.setHeader('X-DRVO-Mode', selection.mode);
         res.setHeader('X-DRVO-Session-Mode', sessionMode);
+        if (rawResult.timing?.queueWaitMs != null) {
+          res.setHeader('X-DRVO-Queue-Wait-Ms', String(rawResult.timing.queueWaitMs));
+        }
+        if (rawResult.timing?.initMs != null) {
+          res.setHeader('X-DRVO-Init-Ms', String(rawResult.timing.initMs));
+        }
+        if (rawResult.timing?.ttftMs != null) {
+          res.setHeader('X-DRVO-TTFT-Ms', String(rawResult.timing.ttftMs));
+        }
         if (repaired) res.setHeader('X-DRVO-Repaired', 'true');
 
         const promptTokens = rawResult.usage?.prompt_tokens ?? approxTokens(fullDomCompiled.prompt);
@@ -411,12 +421,14 @@ router.post('/chat/completions', async (req, res, next) => {
             total_tokens: promptTokens + completionTokens
           },
           drvo: {
+            engineVersion: rawResult.engineVersion || 'v3',
             provider: provider.name,
             transport: rawResult.transport || provider.transport || 'dom',
             mode: selection.mode,
             sessionMode,
             repaired,
             durationMs: Date.now() - started,
+            timing: rawResult.timing || null,
             attempts: [...attempts, { provider: provider.name, ok: true }]
           }
         });

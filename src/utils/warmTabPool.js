@@ -20,6 +20,14 @@ import {
 const slots = new Map();
 const providerConfigs = new Map();
 
+/**
+ * V3 Critical-Section Focus Lock:
+ * Serializes ONLY the ~300-500ms browser focus + prompt input + Send click phase across tabs
+ * in the same Real Chrome window (preventing focus-stealing collisions during concurrent requests!),
+ * while allowing all tabs to generate & stream replies in 100% true parallel!
+ */
+const inputSubmitLock = new ConcurrencyQueue(1);
+
 function getOrCreateSlot(name) {
   let slot = slots.get(name);
   if (!slot) {
@@ -31,6 +39,7 @@ function getOrCreateSlot(name) {
       createdAt: null,
       lastUsedAt: null,
       turns: 0,
+      isFreshReady: false,
       boundSessionId: null,
       lastError: null,
       cooldownUntil: null
@@ -159,6 +168,17 @@ async function readRepliesSnapshot(page, config) {
     .catch(() => ({ count: 0, text: '', selector: null }));
 }
 
+async function dismissOptionalOverlays(page, config, steps = null) {
+  if (!config.selectors.optionalDismiss?.length) return;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const dismiss = await findFirst(page, config.selectors.optionalDismiss, { timeoutMs: 700 });
+    if (!dismiss) break;
+    await dismiss.locator.click({ timeout: 2500 }).catch(() => {});
+    if (steps) steps.push({ action: 'dismiss_overlay', selector: dismiss.selector });
+    await page.waitForTimeout(220);
+  }
+}
+
 async function ensureWarmTab(slot, config, { forceReload = false } = {}) {
   const context = await getRealChromeContext();
 
@@ -180,29 +200,25 @@ async function ensureWarmTab(slot, config, { forceReload = false } = {}) {
       slot.status = 'BOOTING';
       const page = await context.newPage();
       await page.goto(config.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-      await page.waitForTimeout(1200);
+      await page.waitForTimeout(900);
       slot.page = page;
       slot.createdAt = Date.now();
       slot.turns = 0;
+      slot.isFreshReady = true;
       slot.boundSessionId = null;
     }
   } else if (forceReload) {
     slot.status = 'BOOTING';
     await slot.page.goto(config.url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await slot.page.waitForTimeout(1000);
+    await slot.page.waitForTimeout(800);
+    slot.isFreshReady = true;
     slot.boundSessionId = null;
   }
 
   const page = slot.page;
 
-  // Dismiss optional popups/modals if configured
-  if (config.selectors.optionalDismiss?.length) {
-    const dismiss = await findFirst(page, config.selectors.optionalDismiss, { timeoutMs: 1200 });
-    if (dismiss) {
-      await dismiss.locator.click().catch(() => {});
-      await page.waitForTimeout(300);
-    }
-  }
+  // Dismiss optional popups/modals (English + Arabic)
+  await dismissOptionalOverlays(page, config);
 
   const gate = await detectChallengeOrAuth(page, config);
   if (gate) {
@@ -231,27 +247,29 @@ async function ensureWarmTab(slot, config, { forceReload = false } = {}) {
   return { page, promptMatch };
 }
 
-async function resetTabToNewChat(slot, config, steps) {
+async function resetTabToNewChat(slot, config, steps = []) {
   const page = slot.page;
   if (!page || page.isClosed()) return;
 
   // Fast SPA reset via New Chat button (< 200ms!)
   if (config.selectors.newChatButton?.length) {
-    const btn = await findFirst(page, config.selectors.newChatButton, { timeoutMs: 1800 });
+    const btn = await findFirst(page, config.selectors.newChatButton, { timeoutMs: 1400 });
     if (btn) {
-      await btn.locator.click().catch(() => {});
-      await page.waitForTimeout(350);
+      await btn.locator.click({ timeout: 3000 }).catch(() => {});
+      await page.waitForTimeout(250);
       steps.push({ action: 'spa_new_chat', selector: btn.selector });
       slot.boundSessionId = null;
+      slot.isFreshReady = true;
       return;
     }
   }
 
   // Fallback lightweight navigation to base chat URL
   await page.goto(config.url, { waitUntil: 'domcontentloaded', timeout: 25000 });
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(550);
   steps.push({ action: 'navigate_reset', target: config.url });
   slot.boundSessionId = null;
+  slot.isFreshReady = true;
 }
 
 export async function recycleWarmTab(providerName) {
@@ -331,6 +349,7 @@ function getWarmTabSummary(slot) {
     url: slot.page && !slot.page.isClosed() ? slot.page.url() : null,
     turns: slot.turns,
     maxTurns: env.warmTabMaxTurns,
+    isFreshReady: Boolean(slot.isFreshReady),
     ageMinutes: slot.createdAt ? Math.round((now - slot.createdAt) / 60000) : 0,
     maxAgeMinutes: env.warmTabMaxAgeMinutes,
     boundSessionId: slot.boundSessionId,
@@ -384,8 +403,12 @@ export async function runWarmTabPrompt(
   }
 
   const slot = getOrCreateSlot(providerName);
+  const enqueuedAt = Date.now();
 
   return slot.queue.run(async () => {
+    const queueWaitMs = Date.now() - enqueuedAt;
+    const execStartedAt = Date.now();
+
     if (isTakeoverActive()) {
       const err = new Error('Real Chrome entered Human Takeover mode.');
       err.statusCode = 503;
@@ -397,102 +420,164 @@ export async function runWarmTabPrompt(
     slot.status = 'BUSY';
 
     try {
-      // Decide whether to continue existing conversation or SPA-reset to a New Chat
-      // Also reset if a re-attached tab already has old assistant messages from before a restart!
-      const isContinuation = Boolean(sessionId && slot.boundSessionId === sessionId && slot.turns > 0);
-      const initialSnap = !isContinuation ? await readRepliesSnapshot(page, config) : null;
-      if (!isContinuation && (slot.turns > 0 || (initialSnap && initialSnap.count > 0))) {
-        await resetTabToNewChat(slot, config, steps);
-      }
+      // V3 Critical-Section Focus Lock: acquire briefly ONLY for bringToFront + type + click Send (~300-500ms)
+      // so concurrent requests across multiple tabs NEVER steal focus or drop keystrokes!
+      let beforeSnap;
+      let initMs;
+      let submittedAt;
 
-      const promptMatch = await findFirst(page, config.selectors.promptInput, { timeoutMs: 12000 });
-      if (!promptMatch) {
-        await ensureWarmTab(slot, config, { forceReload: true });
-      }
-      const activeInput =
-        promptMatch || (await findFirst(page, config.selectors.promptInput, { timeoutMs: 12000 }));
-      if (!activeInput) {
-        slot.status = 'NEEDS_AUTH';
-        const err = new Error(`Prompt box unavailable on ${config.label} warm tab.`);
-        err.statusCode = 502;
-        throw err;
-      }
+      const submitPhaseResult = await inputSubmitLock.run(async () => {
+        await page.bringToFront().catch(() => {});
 
-      // Snapshot existing replies before sending (critical for multi-turn tabs!)
-      const beforeSnap = await readRepliesSnapshot(page, config);
+        // Decide whether to continue existing conversation or SPA-reset to a New Chat.
+        const isContinuation = Boolean(sessionId && slot.boundSessionId === sessionId && slot.turns > 0);
+        if (!isContinuation && !slot.isFreshReady) {
+          const initialSnap = await readRepliesSnapshot(page, config);
+          if (slot.turns > 0 || (initialSnap && initialSnap.count > 0)) {
+            await resetTabToNewChat(slot, config, steps);
+          }
+        }
 
-      // Optional image upload
-      if (image) {
-        const fileMatch = await findFirst(page, config.selectors.fileInput, {
-          timeoutMs: 8000,
-          state: 'attached'
-        });
-        if (!fileMatch) {
-          const err = new Error(`Could not find file upload input on ${config.label}.`);
+        // Always clear any newly appeared overlay/cookie modal before typing
+        await dismissOptionalOverlays(page, config, steps);
+
+        const promptMatch = await findFirst(page, config.selectors.promptInput, { timeoutMs: 10000 });
+        if (!promptMatch) {
+          await ensureWarmTab(slot, config, { forceReload: true });
+        }
+        const activeInput =
+          promptMatch || (await findFirst(page, config.selectors.promptInput, { timeoutMs: 10000 }));
+        if (!activeInput) {
+          slot.status = 'NEEDS_AUTH';
+          const err = new Error(`Prompt box unavailable on ${config.label} warm tab.`);
           err.statusCode = 502;
           throw err;
         }
-        await fileMatch.locator.setInputFiles(image);
-        steps.push({ action: 'upload_image', selector: fileMatch.selector });
-        await page.waitForTimeout(2200);
-      }
 
-      // Type or fill prompt
-      if (message && message.trim().length > 0) {
-        await activeInput.locator.click();
-        const isEditable = await activeInput.locator
-          .evaluate((el) => {
-            const tag = el.tagName.toLowerCase();
-            return tag !== 'textarea' && tag !== 'input';
-          })
-          .catch(() => false);
+        // Snapshot existing replies before sending (critical for multi-turn tabs!)
+        beforeSnap = await readRepliesSnapshot(page, config);
+        initMs = Date.now() - execStartedAt;
 
-        if (isEditable) {
-          // Clear any stale draft in contenteditable, then insertText cleanly (fast & preserves newlines)
-          await page.keyboard.press('Control+A').catch(() => {});
-          await page.keyboard.insertText(message);
-        } else {
-          await activeInput.locator.fill(message);
+        // Optional image upload
+        if (image) {
+          const fileMatch = await findFirst(page, config.selectors.fileInput, {
+            timeoutMs: 8000,
+            state: 'attached'
+          });
+          if (!fileMatch) {
+            const err = new Error(`Could not find file upload input on ${config.label}.`);
+            err.statusCode = 502;
+            throw err;
+          }
+          await fileMatch.locator.setInputFiles(image);
+          steps.push({ action: 'upload_image', selector: fileMatch.selector });
+          await page.waitForTimeout(2000);
         }
-        steps.push({ action: 'type', selector: activeInput.selector, chars: message.length });
-      }
 
-      if (!submit) {
+        // Type or fill prompt (V3 resilient focus prevents 30s overlay click hangs!)
+        if (message && message.trim().length > 0) {
+          await activeInput.locator.click({ timeout: 5000 }).catch(async () => {
+            await dismissOptionalOverlays(page, config, steps);
+            await activeInput.locator.click({ force: true, timeout: 4000 }).catch(async () => {
+              await activeInput.locator.focus({ timeout: 3000 });
+            });
+          });
+
+          const isEditable = await activeInput.locator
+            .evaluate((el) => {
+              const tag = el.tagName.toLowerCase();
+              return tag !== 'textarea' && tag !== 'input';
+            })
+            .catch(() => false);
+
+          if (isEditable) {
+            await page.keyboard.press('Control+A').catch(() => {});
+            await page.keyboard.insertText(message);
+          } else {
+            await activeInput.locator.fill(message);
+          }
+          steps.push({ action: 'type', selector: activeInput.selector, chars: message.length });
+        }
+
+        if (!submit) {
+          return { earlyReturn: true, isContinuation };
+        }
+
+        // Click Send button (or press Enter fallback)
+        const sendMatch = await findFirst(page, config.selectors.sendButton, { timeoutMs: 5000 });
+        if (sendMatch) {
+          const enableDeadline = Date.now() + 10000;
+          while (Date.now() < enableDeadline) {
+            const disabled = await sendMatch.locator
+              .evaluate(
+                (el) =>
+                  el.disabled ||
+                  el.getAttribute('aria-disabled') === 'true' ||
+                  el.className?.includes('disabled')
+              )
+              .catch(() => false);
+            if (!disabled) break;
+            await page.waitForTimeout(120);
+          }
+          await sendMatch.locator.click({ timeout: 5000 }).catch(() => sendMatch.locator.click({ force: true }));
+          steps.push({ action: 'click_send', selector: sendMatch.selector });
+        } else {
+          await page.keyboard.press('Enter');
+          steps.push({ action: 'press_enter' });
+        }
+
+        submittedAt = Date.now();
+        return { earlyReturn: false, isContinuation };
+      });
+
+      const { isContinuation } = submitPhaseResult;
+      if (submitPhaseResult.earlyReturn) {
         slot.status = 'IDLE_WARM';
         return {
           ok: true,
           provider: providerName,
           transport: 'warm-dom',
+          timing: { queueWaitMs, initMs, ttftMs: null },
           submitted: false,
           steps,
           reply: null
         };
       }
 
-      // Click Send button (or press Enter fallback)
-      const sendMatch = await findFirst(page, config.selectors.sendButton, { timeoutMs: 6000 });
-      if (sendMatch) {
-        const enableDeadline = Date.now() + 12000;
-        while (Date.now() < enableDeadline) {
-          const disabled = await sendMatch.locator
-            .evaluate(
-              (el) =>
-                el.disabled ||
-                el.getAttribute('aria-disabled') === 'true' ||
-                el.className?.includes('disabled')
-            )
-            .catch(() => false);
-          if (!disabled) break;
-          await page.waitForTimeout(180);
+      // V3 Event-Driven Wakeup Bridge: bind once per page so MutationObserver wakes us immediately
+      let notifyWake = null;
+      if (!page.__drvoBindingReady) {
+        try {
+          await page.exposeBinding('__drvoNotifyMut', () => {
+            if (typeof page.__drvoOnMut === 'function') page.__drvoOnMut();
+          });
+          page.__drvoBindingReady = true;
+        } catch {
+          page.__drvoBindingReady = true;
         }
-        await sendMatch.locator.click();
-        steps.push({ action: 'click_send', selector: sendMatch.selector });
-      } else {
-        await page.keyboard.press('Enter');
-        steps.push({ action: 'press_enter' });
       }
+      page.__drvoOnMut = () => {
+        if (notifyWake) {
+          const fn = notifyWake;
+          notifyWake = null;
+          fn();
+        }
+      };
 
-      // Inject lightweight MutationObserver timestamp tracker on document.body
+      const waitForDomEventOrTick = (maxMs) =>
+        new Promise((resolve) => {
+          const t = setTimeout(() => {
+            if (notifyWake === done) notifyWake = null;
+            resolve();
+          }, maxMs);
+          const done = () => {
+            clearTimeout(t);
+            resolve();
+          };
+          notifyWake = done;
+        });
+
+      // Inject event-driven throttled MutationObserver (pushes wakeups max every 60ms)
       await page
         .evaluate(() => {
           if (window.__drvoObserver) {
@@ -501,8 +586,14 @@ export async function runWarmTabPrompt(
             } catch {}
           }
           window.__drvoLastMut = Date.now();
+          let lastPush = 0;
           window.__drvoObserver = new MutationObserver(() => {
-            window.__drvoLastMut = Date.now();
+            const now = Date.now();
+            window.__drvoLastMut = now;
+            if (now - lastPush >= 60 && typeof window.__drvoNotifyMut === 'function') {
+              lastPush = now;
+              window.__drvoNotifyMut();
+            }
           });
           window.__drvoObserver.observe(document.body, {
             childList: true,
@@ -513,12 +604,14 @@ export async function runWarmTabPrompt(
         .catch(() => {});
 
       slot.status = 'STREAMING';
+      slot.isFreshReady = false;
       const deadline = Date.now() + timeoutMs;
       let streamedText = '';
       let lastText = '';
       let stableTicks = 0;
+      let ttftMs = null;
 
-      await page.waitForTimeout(450);
+      await waitForDomEventOrTick(250);
 
       while (Date.now() < deadline) {
         const gate = await detectChallengeOrAuth(page, config);
@@ -541,8 +634,12 @@ export async function runWarmTabPrompt(
             (config.placeholderPattern && config.placeholderPattern.test(snap.text)) ||
             /^(يفكر|جاري التفكير|thinking\.{0,3}|searching\.{0,3})[\s\d:مصباحًAMPM.-]*$/i.test(snap.text);
           if (isPlaceholderOnly) {
-            await page.waitForTimeout(200);
+            await waitForDomEventOrTick(180);
             continue;
+          }
+
+          if (ttftMs === null) {
+            ttftMs = Date.now() - submittedAt;
           }
 
           // Check rate limit text inside reply if configured
@@ -580,21 +677,35 @@ export async function runWarmTabPrompt(
             .evaluate(() => Date.now() - (window.__drvoLastMut || 0))
             .catch(() => 0);
 
-          if (!isStopVisible && ((hasCompleteBar && stableTicks >= 2) || (stableTicks >= 4 && quietMs >= 700))) {
+          if (!isStopVisible && ((hasCompleteBar && stableTicks >= 2) || (stableTicks >= 3 && quietMs >= 450))) {
             slot.turns += 1;
             slot.lastUsedAt = Date.now();
             slot.boundSessionId = sessionId || null;
             slot.status = 'IDLE_WARM';
 
-            // Schedule background tab recycle if turn/age limits exceeded (outside active session)
+            // Schedule background tab recycle or V3 Zero-Wait Post-Turn SPA Reset for stateless turns!
             const ageMin = slot.createdAt ? (Date.now() - slot.createdAt) / 60000 : 0;
-            if (
-              !sessionId &&
-              (slot.turns >= env.warmTabMaxTurns || ageMin >= env.warmTabMaxAgeMinutes)
-            ) {
-              setTimeout(() => {
-                recycleWarmTab(providerName).catch(() => {});
-              }, 200);
+            if (!sessionId) {
+              if (slot.turns >= env.warmTabMaxTurns || ageMin >= env.warmTabMaxAgeMinutes) {
+                setTimeout(() => {
+                  recycleWarmTab(providerName).catch(() => {});
+                }, 150);
+              } else {
+                // Background pre-reset to New Chat while user reads response -> 0ms wait on next request!
+                setTimeout(() => {
+                  if (slot.status === 'IDLE_WARM' && !slot.boundSessionId && !isTakeoverActive()) {
+                    slot.queue
+                      .run(async () => {
+                        if (slot.status === 'IDLE_WARM' && !slot.isFreshReady && !isTakeoverActive()) {
+                          await inputSubmitLock.run(async () => {
+                            await resetTabToNewChat(slot, config).catch(() => {});
+                          });
+                        }
+                      })
+                      .catch(() => {});
+                  }
+                }, 120);
+              }
             }
 
             steps.push({ action: 'read_reply', selector: snap.selector, turns: slot.turns });
@@ -602,6 +713,8 @@ export async function runWarmTabPrompt(
               ok: true,
               provider: providerName,
               transport: 'warm-dom',
+              engineVersion: 'v3',
+              timing: { queueWaitMs, initMs, ttftMs: ttftMs ?? Date.now() - submittedAt },
               sessionMode: isContinuation ? 'stateful-continuation' : sessionId ? 'stateful-new' : 'stateless-warm',
               submitted: true,
               steps,
@@ -610,7 +723,7 @@ export async function runWarmTabPrompt(
           }
         }
 
-        await page.waitForTimeout(160);
+        await waitForDomEventOrTick(140);
       }
 
       // Timeout fallback: return latest text if we already streamed partial content
@@ -624,6 +737,8 @@ export async function runWarmTabPrompt(
           ok: true,
           provider: providerName,
           transport: 'warm-dom',
+          engineVersion: 'v3',
+          timing: { queueWaitMs, initMs, ttftMs },
           sessionMode: isContinuation ? 'stateful-continuation' : 'stateless-warm',
           submitted: true,
           steps,
@@ -636,6 +751,8 @@ export async function runWarmTabPrompt(
         ok: true,
         provider: providerName,
         transport: 'warm-dom',
+        engineVersion: 'v3',
+        timing: { queueWaitMs, initMs, ttftMs },
         submitted: true,
         steps,
         reply: null,

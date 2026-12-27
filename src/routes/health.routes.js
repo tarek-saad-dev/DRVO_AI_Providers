@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import { isDeepSeekSessionConfigured } from '../providers/deepseek/deepseek.service.js';
@@ -13,9 +14,30 @@ import { getAllWarmTabStatuses } from '../utils/warmTabPool.js';
 
 const router = Router();
 
+function getSystemTelemetry() {
+  const totalMem = os.totalmem();
+  const freeMem = os.freemem();
+  const usedMem = totalMem - freeMem;
+  const mem = process.memoryUsage();
+  const loads = os.loadavg();
+
+  return {
+    cpuCores: os.cpus().length,
+    cpuLoad1m: Number((loads[0] || 0).toFixed(2)),
+    cpuLoad5m: Number((loads[1] || 0).toFixed(2)),
+    ramTotalMb: Math.round(totalMem / (1024 * 1024)),
+    ramUsedMb: Math.round(usedMem / (1024 * 1024)),
+    ramFreeMb: Math.round(freeMem / (1024 * 1024)),
+    ramUsagePct: Number(((usedMem / totalMem) * 100).toFixed(1)),
+    rssMb: Math.round(mem.rss / (1024 * 1024)),
+    heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024))
+  };
+}
+
 router.get('/', (_req, res) => {
   res.json({
     service: 'DRVO_AI_Providers',
+    engineVersion: 'v3',
     status: 'running',
     fallbackOrder: env.fallbackOrder,
     endpoints: {
@@ -40,7 +62,9 @@ router.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: 'DRVO_AI_Providers',
+    engineVersion: 'v3',
     uptimeSeconds: Math.round(process.uptime()),
+    system: getSystemTelemetry(),
     sessions: {
       deepseekConfigured: isDeepSeekSessionConfigured(),
       qwenConfigured: isQwenSessionConfigured()
@@ -52,7 +76,8 @@ router.get('/health', (_req, res) => {
       warmTabs: getAllWarmTabStatuses().map((t) => ({
         name: t.name,
         status: t.status,
-        turns: t.turns
+        turns: t.turns,
+        isFreshReady: t.isFreshReady
       }))
     },
     circuits: {

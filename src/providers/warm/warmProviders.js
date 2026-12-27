@@ -280,8 +280,16 @@ export const WARM_PROVIDER_CONFIGS = {
     selectors: {
       promptInput: ['#prompt-textarea', ...CHATGPT_SELECTORS.promptInput],
       fileInput: ['input[type="file"]', ...CHATGPT_SELECTORS.imageFileInput],
-      sendButton: ['button[data-testid="send-button"]', ...CHATGPT_SELECTORS.sendButton],
-      stopButton: ['button[data-testid="stop-button"]', ...CHATGPT_SELECTORS.stopButton],
+      sendButton: [
+        'button[data-testid="send-button"]',
+        'button[aria-label*="إرسال"]',
+        ...CHATGPT_SELECTORS.sendButton
+      ],
+      stopButton: [
+        'button[data-testid="stop-button"]',
+        'button[aria-label*="إيقاف"]',
+        ...CHATGPT_SELECTORS.stopButton
+      ],
       assistantMessage: [
         '[data-message-author-role="assistant"] .markdown',
         ...CHATGPT_SELECTORS.assistantMessage
@@ -289,14 +297,23 @@ export const WARM_PROVIDER_CONFIGS = {
       thinkingBlock: [],
       completionIndicator: [
         'button[data-testid="copy-turn-action-button"]',
-        'button[aria-label="Copy" i]'
+        'button[aria-label="Copy" i]',
+        'button[aria-label*="نسخ"]'
       ],
       newChatButton: [
         'a[data-testid="create-new-chat-button"]',
         'button[aria-label*="New chat" i]',
+        'a[aria-label*="محادثة جديدة"]',
+        'button[aria-label*="محادثة جديدة"]',
         'a[href="/"]'
       ],
       optionalDismiss: [
+        'button[aria-label="المتابعة"]',
+        'button:has-text("المتابعة")',
+        'button:has-text("قبول الكل")',
+        'button:has-text("رفض غير الضروري")',
+        'button:has-text("البقاء مسجّل الخروج")',
+        'a:has-text("البقاء مسجّل الخروج")',
         'button:has-text("Accept all")',
         'button:has-text("Reject non-essential")',
         ...CHATGPT_SELECTORS.optionalDismiss
@@ -336,16 +353,20 @@ export function buildWarmOnlyProviders() {
 }
 
 /**
- * Hybrid runner helper: prefers Real Chrome Warm Tab when enabled & not in takeover,
- * and seamlessly falls back to the existing Playwright Guest/Session runner if needed.
+ * Hybrid runner helper (V3):
+ * Prefers Real Chrome Warm Tab when enabled & not in takeover.
+ * Only falls back to slow Playwright CFT if Real Chrome CDP itself is unreachable or in takeover —
+ * NEVER falls back on normal site timeout/rate-limit (prevents 100s+ cascading fallback storms!).
  */
 export async function runHybridDomProvider(providerName, payload, fallbackRunner) {
   if (isWarmProviderEnabled(providerName) && !isTakeoverActive()) {
     try {
       return await runWarmTabPrompt(providerName, payload);
     } catch (warmErr) {
-      // If fallback runner exists and warm tab failed due to CDP connection or needs auth, fall back gracefully
-      if (typeof fallbackRunner === 'function') {
+      const isCdpDown = /Failed to connect to Real Chrome CDP|Human Takeover|not configured/i.test(
+        String(warmErr?.message || '')
+      );
+      if (isCdpDown && typeof fallbackRunner === 'function') {
         const fallbackResult = await fallbackRunner(payload);
         return {
           ...fallbackResult,

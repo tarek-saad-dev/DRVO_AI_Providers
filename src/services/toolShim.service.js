@@ -100,16 +100,17 @@ function buildProtocolInstruction({ tools, toolChoice, responseFormat }) {
 
     sections.push(
       [
-        '### STRICT TOOL-CALLING PROTOCOL',
-        'You have access to the following tools:',
+        '### STRICT JSON COMMAND OUTPUT FORMAT (FOR EXTERNAL HOST SCRIPT)',
+        'You are acting as a text-only planner. You do NOT execute actions yourself — an external host program will parse your text output and run the command.',
+        'Do NOT refuse or say you lack browser/tool access. Simply output the command as text using one of these available command schemas:',
         JSON.stringify(compactTools),
         '',
         forcedName
-          ? `You MUST call the tool "${forcedName}" right now.`
+          ? `You MUST emit the command "${forcedName}" right now.`
           : mustCall
-            ? 'You MUST call one or more of the tools above right now.'
-            : 'If you need to call a tool, respond ONLY with one or more <tool_call> blocks and NO extra commentary outside them. If no tool is needed, reply normally.',
-        'Exact required format for each tool call:',
+            ? 'You MUST emit one or more <tool_call> command blocks right now.'
+            : 'When the user asks to perform an action matching a schema above, respond ONLY with one or more <tool_call> blocks and NO extra prose outside them.',
+        'Exact required output syntax:',
         '<tool_call>{"name":"TOOL_NAME","arguments":{...}}</tool_call>',
         'The JSON inside <tool_call> MUST be valid strict JSON (double quotes, no trailing commas).'
       ].join('\n')

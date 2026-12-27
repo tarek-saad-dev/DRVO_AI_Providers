@@ -147,7 +147,8 @@ export async function runOpenAiCompatiblePrompt({
   supportsImages = false,
   timeoutMs = 45000,
   extraHeaders = {},
-  autoDiscoverModelOn404 = false
+  autoDiscoverModelOn404 = false,
+  fallbackModelsOn429 = []
 }) {
   if (!apiKey) {
     const err = new Error(`Provider "${providerName}" is not configured (missing API key in .env).`);
@@ -168,6 +169,7 @@ export async function runOpenAiCompatiblePrompt({
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const startedAt = Date.now();
 
   try {
     const sendRequest = async (targetModel) => {
@@ -216,6 +218,18 @@ export async function runOpenAiCompatiblePrompt({
       }
     }
 
+    // Smart 429 model rotation (e.g., Groq free-tier per-model TPM/OTPM limit)
+    if (response.status === 429 && Array.isArray(fallbackModelsOn429) && fallbackModelsOn429.length > 0) {
+      for (const altModel of fallbackModelsOn429) {
+        if (!altModel || altModel === targetModel) continue;
+        const retry = await sendRequest(altModel);
+        if (retry.response.ok) {
+          ({ response, data, targetModel, streamed } = retry);
+          break;
+        }
+      }
+    }
+
     if (!response.ok) {
       const msg = data?.error?.message || data?.message || `HTTP ${response.status} from ${providerName}`;
       const err = new Error(msg);
@@ -224,13 +238,19 @@ export async function runOpenAiCompatiblePrompt({
     }
 
     if (streamed) {
-      const streamRes = await consumeSseResponse(response, onChunk);
+      let ttftMs = null;
+      const wrappedChunk = (delta) => {
+        if (ttftMs === null && delta) ttftMs = Date.now() - startedAt;
+        onChunk?.(delta);
+      };
+      const streamRes = await consumeSseResponse(response, wrappedChunk);
       return {
         ok: true,
         provider: providerName,
         transport: 'api',
         model: streamRes.model || targetModel,
         submitted: true,
+        timing: { queueWaitMs: 0, initMs: 0, ttftMs: ttftMs ?? Date.now() - startedAt },
         steps: [{ action: 'api_stream', target: baseUrl, model: targetModel }],
         reply: streamRes.reply,
         toolCalls: streamRes.toolCalls,
@@ -249,6 +269,7 @@ export async function runOpenAiCompatiblePrompt({
       transport: 'api',
       model: data?.model || targetModel,
       submitted: true,
+      timing: { queueWaitMs: 0, initMs: 0, ttftMs: Date.now() - startedAt },
       steps: [{ action: 'api_request', target: baseUrl, model: targetModel }],
       reply,
       toolCalls,
