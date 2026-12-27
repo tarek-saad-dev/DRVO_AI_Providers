@@ -87,7 +87,7 @@ async function run() {
       const r1 = await fetch(`${base}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'role:agent-act', messages: [{ role: 'user', content: 'hi' }] })
+        body: JSON.stringify({ model: 'role:agent-extract', messages: [{ role: 'user', content: 'hi' }] })
       }).then((r) => r.json());
       assert.equal(r1.choices[0].message.content, 'FAILOVER_OK');
 
@@ -95,7 +95,7 @@ async function run() {
       await fetch(`${base}/v1/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: 'role:agent-act', messages: [{ role: 'user', content: 'hi2' }] })
+        body: JSON.stringify({ model: 'role:agent-extract', messages: [{ role: 'user', content: 'hi2' }] })
       });
       assert.equal(canAttemptProvider('groq').allowed, false);
       return 'failed over to gemini; groq circuit OPEN after 2 failures';
