@@ -496,6 +496,7 @@ router.post('/chat/completions', async (req, res, next) => {
             repaired,
             durationMs: Date.now() - started,
             timing: rawResult.timing || null,
+            signatureTrace: rawResult.signatureTrace || null,
             requirements: requestRequirements,
             skippedIncompatible,
             attempts: [...attempts, { provider: provider.name, ok: true, protocolStatus }]
