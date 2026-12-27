@@ -386,17 +386,31 @@ router.post('/chat/completions', async (req, res, next) => {
           : protocolSuccess
             ? 'ok'
             : 'invalid_protocol';
+        const totalAttemptsCount = attempts.length + 1;
+        const fallbackReason =
+          attempts.length > 0
+            ? attempts
+                .map((a) => `${a.provider}:${a.errorCategory || a.statusCode || 'err'}`)
+                .join(',')
+                .slice(0, 200)
+            : '';
 
         if (stream) {
           if (!streamedAnyChunk) {
             initSseHeaders(res, {
               'X-DRVO-Provider': provider.name,
+              'X-DRVO-Model': resolvedModel,
               'X-DRVO-Transport': rawResult.transport || provider.transport || 'dom',
               'X-DRVO-Mode': selection.mode,
               'X-DRVO-Session-Mode': sessionMode,
               'X-DRVO-Priority-Applied': `P${priority}`,
               'X-DRVO-Transport-Success': 'true',
               'X-DRVO-Protocol-Status': protocolStatus,
+              'X-DRVO-Attempts': String(totalAttemptsCount),
+              ...(rawResult.timing?.queueWaitMs != null
+                ? { 'X-DRVO-Queue-Wait-Ms': String(rawResult.timing.queueWaitMs) }
+                : {}),
+              ...(fallbackReason ? { 'X-DRVO-Fallback-Reason': fallbackReason } : {}),
               'X-DRVO-Repaired': repaired ? 'true' : 'false'
             });
             writeSseChunk(res, {
@@ -438,11 +452,14 @@ router.post('/chat/completions', async (req, res, next) => {
         res.setHeader('X-DRVO-Engine-Version', rawResult.engineVersion || 'v3');
         res.setHeader('X-DRVO-Priority-Applied', `P${priority}`);
         res.setHeader('X-DRVO-Provider', provider.name);
+        res.setHeader('X-DRVO-Model', resolvedModel);
         res.setHeader('X-DRVO-Transport', rawResult.transport || provider.transport || 'dom');
         res.setHeader('X-DRVO-Mode', selection.mode);
         res.setHeader('X-DRVO-Session-Mode', sessionMode);
         res.setHeader('X-DRVO-Transport-Success', 'true');
         res.setHeader('X-DRVO-Protocol-Status', protocolStatus);
+        res.setHeader('X-DRVO-Attempts', String(totalAttemptsCount));
+        if (fallbackReason) res.setHeader('X-DRVO-Fallback-Reason', fallbackReason);
         if (rawResult.timing?.queueWaitMs != null) {
           res.setHeader('X-DRVO-Queue-Wait-Ms', String(rawResult.timing.queueWaitMs));
         }
