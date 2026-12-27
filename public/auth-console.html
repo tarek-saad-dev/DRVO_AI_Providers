@@ -75,10 +75,45 @@
     }
     .quick-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
     .vnc-frame {
-      width: 100%; height: 560px; border: 2px solid var(--border);
+      width: 100%; height: 660px; border: 2px solid var(--border);
       border-radius: 12px; background: #050810;
     }
     .vnc-frame.active { border-color: var(--yellow); box-shadow: 0 0 0 3px rgba(245,158,11,.2); }
+    .vnc-card.is-fullscreen {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      margin: 0;
+      border-radius: 0;
+      border: none;
+      padding: 10px 14px;
+      display: flex;
+      flex-direction: column;
+      background: #060912;
+      width: 100vw;
+      height: 100vh;
+    }
+    .vnc-card.is-fullscreen #vncContainer {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+    }
+    .vnc-card.is-fullscreen .vnc-frame {
+      height: 100%;
+      flex: 1;
+      border-radius: 8px;
+    }
+    .vnc-card.is-fullscreen .quick-bar {
+      margin-top: 8px;
+    }
+    .vnc-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
     .vnc-placeholder {
       height: 360px; display: flex; flex-direction: column; align-items: center;
       justify-content: center; text-align: center; color: var(--muted);
@@ -118,17 +153,25 @@
 
       <div class="grid-2">
         <!-- Left: noVNC Live Browser -->
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px">
-            <strong>🖥️ شاشة Real Chrome الحقيقي (Display :20)</strong>
-            <span id="takeoverHint" style="font-size:0.82rem;color:var(--muted)">
-              اضغط «المتصفح معاك» لتسجيل الدخول في Qwen / Claude / Mistral / Grok / Gemini مرة واحدة
-            </span>
+        <div id="vncCard" class="card vnc-card">
+          <div class="vnc-toolbar">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <strong>🖥️ شاشة Real Chrome الحقيقي (Display :20)</strong>
+              <span id="takeoverHint" style="font-size:0.82rem;color:var(--muted)">
+                اضغط «المتصفح معاك» لتسجيل الدخول مرة واحدة
+              </span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button id="btnTakeoverFs" class="btn takeover hidden" style="padding:6px 11px;font-size:0.82rem" onclick="startTakeover()">🖐️ المتصفح معاك</button>
+              <button id="btnResumeFs" class="btn resume hidden" style="padding:6px 11px;font-size:0.82rem" onclick="finishTakeover()">✅ خلصت، كمل</button>
+              <button id="btnExpand" class="btn primary" style="padding:6px 12px;font-size:0.82rem" onclick="toggleExpandVnc()">⛶ ملء الشاشة</button>
+              <button id="btnNativeFs" class="btn" style="padding:6px 10px;font-size:0.82rem" onclick="toggleNativeFullscreen()">🖥️ Fullscreen كامل</button>
+            </div>
           </div>
 
           <div id="vncContainer"></div>
 
-          <div style="margin-top:12px">
+          <div style="margin-top:10px">
             <div style="font-size:0.82rem;color:var(--muted);margin-bottom:6px">فتح سريع لتسجيل الدخول (يبدأ وضع «المتصفح معاك» تلقائياً):</div>
             <div id="quickProviders" class="quick-bar"></div>
           </div>
@@ -217,16 +260,23 @@
       const takeoverBadge = document.getElementById('takeoverBadge');
       const btnTakeover = document.getElementById('btnTakeover');
       const btnResume = document.getElementById('btnResume');
+      const btnTakeoverFs = document.getElementById('btnTakeoverFs');
+      const btnResumeFs = document.getElementById('btnResumeFs');
+      const isExpanded = document.getElementById('vncCard').classList.contains('is-fullscreen');
 
       if (chrome.takeoverActive) {
         takeoverBadge.className = 'badge warn';
         takeoverBadge.textContent = '🖐️ المتصفح معاك — الأتمتة متوقفة مؤقتاً';
         btnTakeover.classList.add('hidden');
         btnResume.classList.remove('hidden');
+        btnTakeoverFs.classList.add('hidden');
+        btnResumeFs.classList.toggle('hidden', !isExpanded);
       } else {
         takeoverBadge.className = 'badge hidden';
         btnTakeover.classList.remove('hidden');
         btnResume.classList.add('hidden');
+        btnResumeFs.classList.add('hidden');
+        btnTakeoverFs.classList.toggle('hidden', !isExpanded);
       }
 
       // Render noVNC iframe once
@@ -358,6 +408,40 @@
         showToast('❌ ' + err.message);
       }
     }
+
+    function toggleExpandVnc(forceState = null) {
+      const card = document.getElementById('vncCard');
+      const btn = document.getElementById('btnExpand');
+      const next = forceState === null ? !card.classList.contains('is-fullscreen') : Boolean(forceState);
+      card.classList.toggle('is-fullscreen', next);
+      document.body.style.overflow = next ? 'hidden' : '';
+      btn.textContent = next ? '✕ تصغير الشاشة' : '⛶ ملء الشاشة';
+      const iframe = card.querySelector('iframe');
+      if (next && iframe) {
+        setTimeout(() => iframe.focus(), 100);
+      }
+      refreshStatus().catch(() => {});
+    }
+
+    async function toggleNativeFullscreen() {
+      const card = document.getElementById('vncCard');
+      try {
+        if (!document.fullscreenElement) {
+          if (!card.classList.contains('is-fullscreen')) toggleExpandVnc(true);
+          await card.requestFullscreen();
+        } else {
+          await document.exitFullscreen();
+        }
+      } catch (err) {
+        showToast('تعذر فتح Fullscreen المتصفح، تم التوسيع داخل الصفحة.');
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && document.getElementById('vncCard').classList.contains('is-fullscreen') && !document.fullscreenElement) {
+        toggleExpandVnc(false);
+      }
+    });
 
     refreshStatus().catch((err) => showToast('❌ ' + err.message));
     pollTimer = setInterval(() => refreshStatus().catch(() => {}), 6000);
