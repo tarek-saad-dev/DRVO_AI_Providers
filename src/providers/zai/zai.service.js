@@ -1,5 +1,5 @@
-import { chromium } from 'playwright';
 import { env } from '../../config/env.js';
+import { getSharedBrowser } from '../../utils/browserPool.js';
 import { globalBrowserQueue } from '../../utils/browserQueue.js';
 import { SELECTORS, ZAI_URL } from './selectors.js';
 
@@ -70,15 +70,12 @@ async function executeZaiFlow({
   }
 
   const steps = [];
-  const browser = await chromium.launch({
-    headless,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+  const browser = await getSharedBrowser(headless);
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 }
   });
 
   try {
-    const context = await browser.newContext({
-      viewport: { width: 1280, height: 800 }
-    });
     const page = await context.newPage();
 
     await page.goto(ZAI_URL, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
@@ -219,7 +216,7 @@ async function executeZaiFlow({
       warning: 'Message was submitted, but timed out waiting for the assistant reply.'
     };
   } finally {
-    await browser.close();
+    await context.close().catch(() => {});
   }
 }
 

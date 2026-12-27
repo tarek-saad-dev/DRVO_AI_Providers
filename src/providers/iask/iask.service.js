@@ -1,5 +1,5 @@
-import { chromium } from 'playwright';
 import { env } from '../../config/env.js';
+import { getSharedBrowser } from '../../utils/browserPool.js';
 import { globalBrowserQueue } from '../../utils/browserQueue.js';
 import { IASK_URL, SELECTORS } from './selectors.js';
 
@@ -54,15 +54,12 @@ async function executeIaskFlow({
   }
 
   const steps = [];
-  const browser = await chromium.launch({
-    headless,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+  const browser = await getSharedBrowser(headless);
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 }
   });
 
   try {
-    const context = await browser.newContext({
-      viewport: { width: 1280, height: 800 }
-    });
     const page = await context.newPage();
 
     await page.goto(IASK_URL, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
@@ -166,7 +163,7 @@ async function executeIaskFlow({
       warning: 'Message was submitted, but timed out waiting for the assistant reply.'
     };
   } finally {
-    await browser.close();
+    await context.close().catch(() => {});
   }
 }
 

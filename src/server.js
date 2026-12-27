@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { env } from './config/env.js';
+import { closeAllSharedBrowsers } from './utils/browserPool.js';
 
 const app = createApp();
 
@@ -9,8 +10,9 @@ const server = app.listen(env.port, env.host, () => {
   );
 });
 
-function shutdown(signal) {
+async function shutdown(signal) {
   console.log(`[DRVO_AI_Providers] Received ${signal}, shutting down gracefully...`);
+  await closeAllSharedBrowsers().catch(() => {});
   server.close(() => {
     process.exit(0);
   });

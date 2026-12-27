@@ -1,5 +1,5 @@
-import { chromium } from 'playwright';
 import { env } from '../../config/env.js';
+import { getSharedBrowser } from '../../utils/browserPool.js';
 import { globalBrowserQueue } from '../../utils/browserQueue.js';
 import { EASEMATE_URL, SELECTORS } from './selectors.js';
 
@@ -60,15 +60,12 @@ async function executeEaseMateFlow({
   timeoutMs = env.defaultTimeoutMs
 }) {
   const steps = [];
-  const browser = await chromium.launch({
-    headless,
-    args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage']
+  const browser = await getSharedBrowser(headless);
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 }
   });
 
   try {
-    const context = await browser.newContext({
-      viewport: { width: 1280, height: 800 }
-    });
     const page = await context.newPage();
 
     await page.goto(EASEMATE_URL, { waitUntil: 'domcontentloaded', timeout: timeoutMs });
@@ -215,7 +212,7 @@ async function executeEaseMateFlow({
       warning: 'Message was submitted, but timed out waiting for the assistant reply.'
     };
   } finally {
-    await browser.close();
+    await context.close().catch(() => {});
   }
 }
 
