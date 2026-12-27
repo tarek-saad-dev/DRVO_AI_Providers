@@ -285,7 +285,11 @@ export const WARM_PROVIDER_CONFIGS = {
         'button[aria-label*="New chat" i]',
         'a[href="/"]'
       ],
-      optionalDismiss: CHATGPT_SELECTORS.optionalDismiss,
+      optionalDismiss: [
+        'button:has-text("Accept all")',
+        'button:has-text("Reject non-essential")',
+        ...CHATGPT_SELECTORS.optionalDismiss
+      ],
       loginWall: [],
       challenge: COMMON_CHALLENGES
     }

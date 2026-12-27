@@ -398,8 +398,10 @@ export async function runWarmTabPrompt(
 
     try {
       // Decide whether to continue existing conversation or SPA-reset to a New Chat
+      // Also reset if a re-attached tab already has old assistant messages from before a restart!
       const isContinuation = Boolean(sessionId && slot.boundSessionId === sessionId && slot.turns > 0);
-      if (!isContinuation && slot.turns > 0) {
+      const initialSnap = !isContinuation ? await readRepliesSnapshot(page, config) : null;
+      if (!isContinuation && (slot.turns > 0 || (initialSnap && initialSnap.count > 0))) {
         await resetTabToNewChat(slot, config, steps);
       }
 
