@@ -19,7 +19,8 @@ export function buildApiProviders() {
           apiKey: env.groqApiKey,
           model: env.groqModel,
           ...payload,
-          supportsImages: false
+          supportsImages: false,
+          autoDiscoverModelOn404: true
         })
     },
     cerebras: {
@@ -34,7 +35,8 @@ export function buildApiProviders() {
           apiKey: env.cerebrasApiKey,
           model: env.cerebrasModel,
           ...payload,
-          supportsImages: false
+          supportsImages: false,
+          autoDiscoverModelOn404: true
         })
     },
     gemini: {

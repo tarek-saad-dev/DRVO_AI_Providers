@@ -1,5 +1,26 @@
 import fs from 'node:fs';
 
+async function discoverFirstChatModel(baseUrl, apiKey, extraHeaders = {}) {
+  try {
+    const modelsUrl = baseUrl.replace(/\/chat\/completions\/?$/, '/models');
+    const res = await fetch(modelsUrl, {
+      headers: { Authorization: `Bearer ${apiKey}`, ...extraHeaders }
+    });
+    if (!res.ok) return null;
+    const json = await res.json().catch(() => ({}));
+    const list = Array.isArray(json?.data) ? json.data : [];
+    const preferred = list.find(
+      (m) =>
+        typeof m?.id === 'string' &&
+        !/whisper|guard|tts|embed|audio|vision-preview/i.test(m.id) &&
+        /llama|qwen|gpt-oss|gemma|mixtral|deepseek/i.test(m.id)
+    );
+    return preferred?.id || list[0]?.id || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Generic OpenAI-compatible Chat Completions client powering fast, zero-browser
  * Free-Tier API providers (GroqCloud, Cerebras Cloud, OpenRouter, Google Gemini, Cloudflare Workers AI).
@@ -13,7 +34,8 @@ export async function runOpenAiCompatiblePrompt({
   image = null,
   supportsImages = false,
   timeoutMs = 45000,
-  extraHeaders = {}
+  extraHeaders = {},
+  autoDiscoverModelOn404 = false
 }) {
   if (!apiKey) {
     const err = new Error(`Provider "${providerName}" is not configured (missing API key in .env).`);
@@ -55,21 +77,33 @@ export async function runOpenAiCompatiblePrompt({
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
-    const response = await fetch(baseUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-        ...extraHeaders
-      },
-      body: JSON.stringify({
-        model,
-        messages: [{ role: 'user', content }]
-      }),
-      signal: controller.signal
-    });
+    const sendRequest = async (targetModel) => {
+      const response = await fetch(baseUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+          ...extraHeaders
+        },
+        body: JSON.stringify({
+          model: targetModel,
+          messages: [{ role: 'user', content }]
+        }),
+        signal: controller.signal
+      });
+      const data = await response.json().catch(() => ({}));
+      return { response, data, targetModel };
+    };
 
-    const data = await response.json().catch(() => ({}));
+    let { response, data, targetModel } = await sendRequest(model);
+
+    if (response.status === 404 && autoDiscoverModelOn404) {
+      const discovered = await discoverFirstChatModel(baseUrl, apiKey, extraHeaders);
+      if (discovered && discovered !== model) {
+        ({ response, data, targetModel } = await sendRequest(discovered));
+      }
+    }
+
     if (!response.ok) {
       const msg = data?.error?.message || data?.message || `HTTP ${response.status} from ${providerName}`;
       const err = new Error(msg);
@@ -83,9 +117,9 @@ export async function runOpenAiCompatiblePrompt({
       ok: true,
       provider: providerName,
       transport: 'api',
-      model: data?.model || model,
+      model: data?.model || targetModel,
       submitted: true,
-      steps: [{ action: 'api_request', target: baseUrl, model }],
+      steps: [{ action: 'api_request', target: baseUrl, model: targetModel }],
       reply
     };
   } finally {
