@@ -17,8 +17,8 @@ export function buildApiProviders() {
           providerName: 'groq',
           baseUrl: 'https://api.groq.com/openai/v1/chat/completions',
           apiKey: env.groqApiKey,
-          model: env.groqModel,
           ...payload,
+          model: payload.model || env.groqModel,
           supportsImages: false,
           autoDiscoverModelOn404: true
         })
@@ -33,8 +33,8 @@ export function buildApiProviders() {
           providerName: 'cerebras',
           baseUrl: 'https://api.cerebras.ai/v1/chat/completions',
           apiKey: env.cerebrasApiKey,
-          model: env.cerebrasModel,
           ...payload,
+          model: payload.model || env.cerebrasModel,
           supportsImages: false,
           autoDiscoverModelOn404: true
         })
@@ -49,8 +49,8 @@ export function buildApiProviders() {
           providerName: 'gemini',
           baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
           apiKey: env.geminiApiKey,
-          model: env.geminiModel,
           ...payload,
+          model: payload.model || env.geminiModel,
           supportsImages: true
         })
     },
@@ -64,8 +64,8 @@ export function buildApiProviders() {
           providerName: 'openrouter',
           baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
           apiKey: env.openrouterApiKey,
-          model: env.openrouterModel,
           ...payload,
+          model: payload.model || env.openrouterModel,
           supportsImages: false,
           extraHeaders: {
             'HTTP-Referer': 'https://ai-providers.drvotech.com',
@@ -83,8 +83,8 @@ export function buildApiProviders() {
           providerName: 'cloudflare',
           baseUrl: `https://api.cloudflare.com/client/v4/accounts/${env.cloudflareAccountId}/ai/v1/chat/completions`,
           apiKey: env.cloudflareApiKey,
-          model: env.cloudflareModel,
           ...payload,
+          model: payload.model || env.cloudflareModel,
           supportsImages: false
         })
     }

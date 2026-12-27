@@ -4,6 +4,7 @@ import express from 'express';
 import morgan from 'morgan';
 import { env } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import braveRoutes from './routes/brave.routes.js';
 import chatgptRoutes from './routes/chatgpt.routes.js';
 import deepaiRoutes from './routes/deepai.routes.js';
 import deepseekRoutes from './routes/deepseek.routes.js';
@@ -42,6 +43,7 @@ export function createApp() {
   app.use('/api/v1/grepkit', grepkitRoutes);
   app.use('/api/v1/plai', plaiRoutes);
   app.use('/api/v1/iask', iaskRoutes);
+  app.use('/api/v1/brave', braveRoutes);
   app.use('/api/v1/deepai', deepaiRoutes);
   app.use('/api/v1/duckai', duckaiRoutes);
 

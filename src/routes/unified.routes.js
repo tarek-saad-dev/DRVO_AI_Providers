@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import { resolveImageInput, uploadSingleImage } from '../middleware/upload.js';
 import { buildApiProviders } from '../providers/api/apiProviders.js';
+import { runBravePrompt } from '../providers/brave/brave.service.js';
 import { runChatGptPrompt } from '../providers/chatgpt/chatgpt.service.js';
 import { runDeepAiPrompt } from '../providers/deepai/deepai.service.js';
 import {
@@ -61,6 +62,13 @@ const PROVIDERS = {
     isAvailable: () => true,
     run: runIaskPrompt
   },
+  brave: {
+    name: 'brave',
+    transport: 'dom',
+    supportsImages: false,
+    isAvailable: () => true,
+    run: runBravePrompt
+  },
   deepai: {
     name: 'deepai',
     transport: 'dom',
@@ -112,6 +120,7 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
     const body = req.body ?? {};
     const requestedProvider = String(body.provider || 'auto').trim().toLowerCase();
     const message = typeof body.message === 'string' ? body.message.trim() : '';
+    const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : undefined;
     const submit = parseBool(body.submit, true);
     const headless = parseBool(body.headless, env.playwrightHeadless);
     const timeoutMs = Number(body.timeoutMs) || env.defaultTimeoutMs;
@@ -125,7 +134,7 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
       });
     }
 
-    const payload = { message, image, submit, headless, timeoutMs };
+    const payload = { message, model, image, submit, headless, timeoutMs };
 
     // Direct provider call
     if (requestedProvider !== 'auto') {
