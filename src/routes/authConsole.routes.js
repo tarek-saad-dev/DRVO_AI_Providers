@@ -3,7 +3,10 @@ import { env } from '../config/env.js';
 import { WARM_PROVIDER_CONFIGS } from '../providers/warm/warmProviders.js';
 import { getAllCircuitStates, resetProviderCircuit } from '../utils/circuitBreaker.js';
 import {
+  closeOpenChromePage,
   finishHumanTakeover,
+  focusOpenChromePage,
+  listOpenChromePages,
   probeRealChromeHealth,
   startHumanTakeover
 } from '../utils/realChromePool.js';
@@ -50,9 +53,11 @@ router.use(requireAuthConsoleToken);
 router.get('/status', async (_req, res, next) => {
   try {
     const chrome = await probeRealChromeHealth();
+    const openPages = chrome.connected ? await listOpenChromePages() : [];
     res.json({
       ok: true,
       chrome,
+      openPages,
       tabs: getAllWarmTabStatuses(),
       circuits: getAllCircuitStates(),
       providers: Object.values(WARM_PROVIDER_CONFIGS).map((c) => ({
@@ -63,6 +68,26 @@ router.get('/status', async (_req, res, next) => {
         enabled: env.warmTabProviders.includes(c.name)
       }))
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/pages/:index/focus', async (req, res, next) => {
+  try {
+    const idx = Number.parseInt(req.params.index, 10);
+    const result = await focusOpenChromePage(idx);
+    res.json({ ok: true, page: result });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/pages/:index', async (req, res, next) => {
+  try {
+    const idx = Number.parseInt(req.params.index, 10);
+    const result = await closeOpenChromePage(idx);
+    res.json(result);
   } catch (err) {
     next(err);
   }

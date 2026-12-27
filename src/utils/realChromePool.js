@@ -177,6 +177,53 @@ export async function probeRealChromeHealth() {
   };
 }
 
+export async function listOpenChromePages() {
+  if (!isRealChromeConfigured()) return [];
+  try {
+    const context = await getRealChromeContext();
+    const pages = context.pages().filter((p) => !p.isClosed());
+    const out = [];
+    for (let i = 0; i < pages.length; i += 1) {
+      const p = pages[i];
+      const title = await p.title().catch(() => '');
+      out.push({
+        index: i,
+        url: p.url(),
+        title: title || p.url()
+      });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export async function focusOpenChromePage(index) {
+  const context = await getRealChromeContext();
+  const pages = context.pages().filter((p) => !p.isClosed());
+  const target = pages[index];
+  if (!target) {
+    const err = new Error(`Tab index ${index} not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+  await target.bringToFront();
+  return { index, url: target.url(), title: await target.title().catch(() => '') };
+}
+
+export async function closeOpenChromePage(index) {
+  const context = await getRealChromeContext();
+  const pages = context.pages().filter((p) => !p.isClosed());
+  const target = pages[index];
+  if (!target) {
+    const err = new Error(`Tab index ${index} not found.`);
+    err.statusCode = 404;
+    throw err;
+  }
+  await target.close().catch(() => {});
+  return { ok: true, closedIndex: index };
+}
+
 export async function disconnectRealChrome() {
   if (cdpBrowser) {
     // Only disconnect our CDP client; do NOT kill the persistent Real Chrome process

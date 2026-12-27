@@ -112,8 +112,40 @@
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      margin-bottom: 10px;
+      margin-bottom: 8px;
     }
+    .open-tabs-strip {
+      display: flex;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      gap: 6px;
+      margin-bottom: 8px;
+      padding-bottom: 2px;
+      direction: ltr;
+    }
+    .chrome-tab-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #161f35;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 5px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+      white-space: nowrap;
+      max-width: 240px;
+    }
+    .chrome-tab-pill:hover { border-color: var(--accent); background: #1d2845; }
+    .chrome-tab-pill .tab-title { overflow: hidden; text-overflow: ellipsis; }
+    .chrome-tab-pill .tab-close {
+      color: var(--muted);
+      font-weight: bold;
+      padding: 0 3px;
+      border-radius: 4px;
+    }
+    .chrome-tab-pill .tab-close:hover { color: #fca5a5; background: rgba(239,68,68,.2); }
     .vnc-placeholder {
       height: 360px; display: flex; flex-direction: column; align-items: center;
       justify-content: center; text-align: center; color: var(--muted);
@@ -168,6 +200,8 @@
               <button id="btnNativeFs" class="btn" style="padding:6px 10px;font-size:0.82rem" onclick="toggleNativeFullscreen()">🖥️ Fullscreen كامل</button>
             </div>
           </div>
+
+          <div id="openTabsStrip" class="open-tabs-strip"></div>
 
           <div id="vncContainer"></div>
 
@@ -243,7 +277,25 @@
 
     async function refreshStatus() {
       const data = await api('/status');
-      const { chrome, tabs, circuits, providers } = data;
+      const { chrome, openPages, tabs, circuits, providers } = data;
+
+      // Render live Chrome tabs switcher bar
+      const stripEl = document.getElementById('openTabsStrip');
+      if (Array.isArray(openPages) && openPages.length > 0) {
+        stripEl.innerHTML = openPages
+          .map((p) => {
+            let label = p.title || p.url;
+            if (label.length > 32) label = label.slice(0, 32) + '…';
+            const safeLabel = label.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+            return `<div class="chrome-tab-pill" title="${p.url.replace(/"/g, '&quot;')}" onclick="focusChromeTab(${p.index})">
+              <span class="tab-title">🌐 ${safeLabel}</span>
+              <span class="tab-close" onclick="event.stopPropagation(); closeChromeTab(${p.index})">×</span>
+            </div>`;
+          })
+          .join('');
+      } else {
+        stripEl.innerHTML = '';
+      }
 
       const chromeBadge = document.getElementById('chromeBadge');
       if (!chrome.configured) {
@@ -403,6 +455,24 @@
           body: JSON.stringify(provider ? { provider } : {})
         });
         showToast('♻️ تم تصفير الـ Circuit Breakers');
+        await refreshStatus();
+      } catch (err) {
+        showToast('❌ ' + err.message);
+      }
+    }
+
+    async function focusChromeTab(index) {
+      try {
+        await api(`/pages/${index}/focus`, { method: 'POST', body: '{}' });
+        await refreshStatus();
+      } catch (err) {
+        showToast('❌ ' + err.message);
+      }
+    }
+
+    async function closeChromeTab(index) {
+      try {
+        await api(`/pages/${index}`, { method: 'DELETE' });
         await refreshStatus();
       } catch (err) {
         showToast('❌ ' + err.message);
