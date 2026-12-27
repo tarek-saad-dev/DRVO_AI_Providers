@@ -9,11 +9,13 @@ import chatgptRoutes from './routes/chatgpt.routes.js';
 import deepaiRoutes from './routes/deepai.routes.js';
 import deepseekRoutes from './routes/deepseek.routes.js';
 import duckaiRoutes from './routes/duckai.routes.js';
+import easemateRoutes from './routes/easemate.routes.js';
 import grepkitRoutes from './routes/grepkit.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import iaskRoutes from './routes/iask.routes.js';
 import lumoRoutes from './routes/lumo.routes.js';
 import plaiRoutes from './routes/plai.routes.js';
+import talkaiRoutes from './routes/talkai.routes.js';
 import unifiedRoutes from './routes/unified.routes.js';
 import zaiRoutes from './routes/zai.routes.js';
 
@@ -44,6 +46,8 @@ export function createApp() {
   app.use('/api/v1/plai', plaiRoutes);
   app.use('/api/v1/iask', iaskRoutes);
   app.use('/api/v1/brave', braveRoutes);
+  app.use('/api/v1/talkai', talkaiRoutes);
+  app.use('/api/v1/easemate', easemateRoutes);
   app.use('/api/v1/deepai', deepaiRoutes);
   app.use('/api/v1/duckai', duckaiRoutes);
 

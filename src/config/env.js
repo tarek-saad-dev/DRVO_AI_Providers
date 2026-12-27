@@ -19,7 +19,7 @@ export const env = {
   maxConcurrentJobs: parseIntSafe(process.env.MAX_CONCURRENT_JOBS, 3),
   fallbackOrder: (
     process.env.FALLBACK_ORDER ||
-    'groq,cerebras,gemini,openrouter,cloudflare,chatgpt,zai,lumo,deepseek,grepkit,brave,iask,deepai'
+    'groq,cerebras,gemini,openrouter,cloudflare,chatgpt,zai,lumo,deepseek,grepkit,brave,talkai,easemate,iask,deepai'
   )
     .split(',')
     .map((s) => s.trim().toLowerCase())

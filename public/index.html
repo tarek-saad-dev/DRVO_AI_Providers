@@ -759,6 +759,17 @@
 
         <div class="sub-controls">
           <label>
+            🎯 Role (للوضع التلقائي auto):
+            <select id="roleSelect" style="direction:rtl;">
+              <option value="">عام (Auto Fallback)</option>
+              <option value="coding">💻 برمجة وكود (coding)</option>
+              <option value="research">🌐 بحث ومصادر (research)</option>
+              <option value="vision">🖼️ تحليل صور (vision)</option>
+              <option value="arabic">✍️ كتابة عربية (arabic)</option>
+              <option value="fast">⚡ أسرع رد (fast)</option>
+            </select>
+          </label>
+          <label>
             المهلة (Timeout):
             <select id="timeoutSelect">
               <option value="45000">45s</option>
@@ -888,6 +899,7 @@
     const providerTabs = document.getElementById('providerTabs');
     const modelOverrideWrap = document.getElementById('modelOverrideWrap');
     const modelInput = document.getElementById('modelInput');
+    const roleSelect = document.getElementById('roleSelect');
     const timeoutSelect = document.getElementById('timeoutSelect');
     const runsContainer = document.getElementById('runsContainer');
     const emptyState = document.getElementById('emptyState');
@@ -1479,6 +1491,7 @@
       const started = performance.now();
       const timeoutMs = Number(timeoutSelect.value) || 90000;
       const customModel = modelInput.value.trim();
+      const selectedRole = roleSelect.value.trim();
 
       try {
         let res;
@@ -1486,12 +1499,14 @@
           const form = new FormData();
           form.append('provider', provider);
           form.append('timeoutMs', String(timeoutMs));
+          if (selectedRole && provider === 'auto') form.append('role', selectedRole);
           if (customModel && provider !== 'auto') form.append('model', customModel);
           if (message) form.append('message', message);
           form.append('image', file);
           res = await fetch('/api/v1/chat', { method: 'POST', body: form });
         } else {
           const body = { provider, message, timeoutMs };
+          if (selectedRole && provider === 'auto') body.role = selectedRole;
           if (customModel && provider !== 'auto') body.model = customModel;
           res = await fetch('/api/v1/chat', {
             method: 'POST',

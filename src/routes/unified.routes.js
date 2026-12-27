@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { env } from '../config/env.js';
+import { ROLES } from '../config/roles.js';
 import { resolveImageInput, uploadSingleImage } from '../middleware/upload.js';
 import { buildApiProviders } from '../providers/api/apiProviders.js';
 import { runBravePrompt } from '../providers/brave/brave.service.js';
@@ -10,10 +11,12 @@ import {
   runDeepSeekPrompt
 } from '../providers/deepseek/deepseek.service.js';
 import { runDuckAiPrompt } from '../providers/duckai/duckai.service.js';
+import { runEaseMatePrompt } from '../providers/easemate/easemate.service.js';
 import { runGrepKitPrompt } from '../providers/grepkit/grepkit.service.js';
 import { runIaskPrompt } from '../providers/iask/iask.service.js';
 import { runLumoPrompt } from '../providers/lumo/lumo.service.js';
 import { runPlaiPrompt } from '../providers/plai/plai.service.js';
+import { runTalkAiPrompt } from '../providers/talkai/talkai.service.js';
 import { runZaiPrompt } from '../providers/zai/zai.service.js';
 
 const router = Router();
@@ -68,6 +71,20 @@ const PROVIDERS = {
     supportsImages: false,
     isAvailable: () => true,
     run: runBravePrompt
+  },
+  talkai: {
+    name: 'talkai',
+    transport: 'dom',
+    supportsImages: true,
+    isAvailable: () => true,
+    run: runTalkAiPrompt
+  },
+  easemate: {
+    name: 'easemate',
+    transport: 'dom',
+    supportsImages: true,
+    isAvailable: () => true,
+    run: runEaseMatePrompt
   },
   deepai: {
     name: 'deepai',
@@ -176,6 +193,20 @@ const PROVIDER_META = {
     strengths: 'بحث ويب لحظي + إجابات سريعة بدون تسجيل دخول',
     notes: 'ممتاز للأسئلة الحديثة والأخبار والمعلومات'
   },
+  talkai: {
+    label: 'TalkAI',
+    speedTier: 'fast',
+    webSearch: false,
+    strengths: 'يدعم صور وملفات + موديل GPT سريع بدون تسجيل دخول',
+    notes: 'حد 10 رسائل يومياً بدون حساب'
+  },
+  easemate: {
+    label: 'EaseMate AI',
+    speedTier: 'fast',
+    webSearch: false,
+    strengths: 'يدعم صور وملفات + موديل Gemini Lite سريع بدون تسجيل دخول',
+    notes: 'DOM Automation بدون تسجيل دخول'
+  },
   iask: {
     label: 'iAsk AI',
     speedTier: 'medium',
@@ -228,14 +259,26 @@ router.get('/providers', (_req, res) => {
   });
 });
 
+router.get('/roles', (_req, res) => {
+  res.json({
+    ok: true,
+    roles: Object.values(ROLES).map((r) => ({
+      ...r,
+      availableOrder: r.order.filter((name) => PROVIDERS[name]?.isAvailable())
+    }))
+  });
+});
+
 /**
  * Unified chat endpoint supporting:
- * - provider: "auto" (tries providers in fallback order) OR specific provider ("chatgpt" | "zai" | "deepseek")
+ * - provider: "auto" (uses role order if "role" is provided, else fallbackOrder) OR specific provider
+ * - role: optional ("coding" | "research" | "vision" | "arabic" | "fast")
  */
 router.post('/chat', uploadSingleImage, async (req, res, next) => {
   try {
     const body = req.body ?? {};
     const requestedProvider = String(body.provider || 'auto').trim().toLowerCase();
+    const requestedRole = typeof body.role === 'string' && body.role.trim() ? body.role.trim().toLowerCase() : null;
     const message = typeof body.message === 'string' ? body.message.trim() : '';
     const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : undefined;
     const submit = parseBool(body.submit, true);
@@ -266,15 +309,25 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
       return res.json(result);
     }
 
-    // Auto-fallback mode across available providers (filtering to image-capable ones if image is attached)
-    const candidates = env.fallbackOrder
+    // Role-based or default fallback order
+    const roleConfig = requestedRole ? ROLES[requestedRole] : null;
+    if (requestedRole && !roleConfig) {
+      return res.status(400).json({
+        ok: false,
+        error: `Unknown role "${requestedRole}". Supported roles: ${Object.keys(ROLES).join(', ')}.`
+      });
+    }
+
+    const orderList = roleConfig ? roleConfig.order : env.fallbackOrder;
+
+    const candidates = orderList
       .map((name) => PROVIDERS[name])
       .filter((p) => p && p.isAvailable() && (!image || p.supportsImages));
 
     if (candidates.length === 0) {
       return res.status(503).json({
         ok: false,
-        error: 'No AI providers are currently available.'
+        error: 'No AI providers are currently available for this request.'
       });
     }
 
@@ -285,7 +338,8 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
         if (!submit || (result.reply && result.reply.trim().length > 0)) {
           return res.json({
             ...result,
-            mode: 'auto',
+            mode: roleConfig ? `role:${roleConfig.id}` : 'auto',
+            role: roleConfig ? roleConfig.id : null,
             attempts: [...attempts, { provider: provider.name, ok: true }]
           });
         }
@@ -306,7 +360,8 @@ router.post('/chat', uploadSingleImage, async (req, res, next) => {
 
     return res.status(503).json({
       ok: false,
-      mode: 'auto',
+      mode: roleConfig ? `role:${roleConfig.id}` : 'auto',
+      role: roleConfig ? roleConfig.id : null,
       error: 'All providers failed to answer.',
       attempts
     });
