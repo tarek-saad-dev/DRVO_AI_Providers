@@ -12,7 +12,6 @@ import {
 } from '../utils/realChromePool.js';
 import {
   getAllWarmTabStatuses,
-  probeAllWarmTabsAfterTakeover,
   recycleWarmTab,
   warmupProviderTab
 } from '../utils/warmTabPool.js';
@@ -114,18 +113,12 @@ router.post('/takeover/start', async (req, res, next) => {
 router.post('/takeover/finish', async (_req, res, next) => {
   try {
     const resumed = finishHumanTakeover();
-    const tabs = await probeAllWarmTabsAfterTakeover();
-    // Reset circuits for tabs that are now IDLE_WARM
-    for (const tab of tabs) {
-      if (tab.status === 'IDLE_WARM') {
-        resetProviderCircuit(tab.name);
-      }
-    }
+    resetProviderCircuit();
     res.json({
       ok: true,
-      message: 'Automation resumed ("خلصت، كمل"). Warm tabs verified and healthy circuits reset.',
+      message: 'Automation resumed ("خلصت، كمل"). Circuits reset; warm tabs will re-attach cleanly on demand.',
       ...resumed,
-      tabs
+      tabs: getAllWarmTabStatuses()
     });
   } catch (err) {
     next(err);

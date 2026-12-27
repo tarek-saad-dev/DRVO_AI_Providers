@@ -318,7 +318,9 @@
 
       if (chrome.takeoverActive) {
         takeoverBadge.className = 'badge warn';
-        takeoverBadge.textContent = '🖐️ المتصفح معاك — الأتمتة متوقفة مؤقتاً';
+        takeoverBadge.textContent = chrome.playwrightAttached
+          ? '🖐️ المتصفح معاك — الأتمتة متوقفة'
+          : '🖐️ المتصفح معاك (CDP مفصول 100% — متصفح نضيف)';
         btnTakeover.classList.add('hidden');
         btnResume.classList.remove('hidden');
         btnTakeoverFs.classList.add('hidden');

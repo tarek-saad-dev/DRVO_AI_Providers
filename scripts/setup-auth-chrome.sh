@@ -2,14 +2,19 @@
 set -euo pipefail
 
 # One-time Ubuntu 24.04 VPS setup for DRVO_AI_Providers Dedicated Real Chrome (Tier 2 Warm-Tab Engine)
-# Isolated on Display :20, CDP 127.0.0.1:9222, noVNC 127.0.0.1:6082
+# Matches Instinct's clean desktop stack:
+# - TigerVNC (Xvnc) + Openbox + noVNC + full Noto/Emoji/Liberation fonts
+# - Unprivileged 'drvochrome' user so Real Chrome runs with native sandbox ON
+# - Isolated on Display :20, CDP 127.0.0.1:9222, noVNC 127.0.0.1:6082
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$APP_DIR"
 
-echo ">>> [1/5] Installing Xvfb, Fluxbox, x11vnc, noVNC, websockify & Google Chrome Stable..."
+echo ">>> [1/5] Installing TigerVNC (Xvnc), Openbox, noVNC, websockify, X11 utils & Noto fonts..."
 apt-get update -y
-apt-get install -y xvfb fluxbox x11vnc novnc websockify curl gnupg
+apt-get install -y \
+  tigervnc-standalone-server openbox x11-xserver-utils novnc websockify \
+  fonts-noto-core fonts-noto-color-emoji fonts-liberation curl gnupg
 
 if ! command -v google-chrome-stable >/dev/null 2>&1; then
   echo ">>> Installing google-chrome-stable..."
@@ -19,10 +24,17 @@ if ! command -v google-chrome-stable >/dev/null 2>&1; then
   apt-get install -y google-chrome-stable
 fi
 
+# Create dedicated unprivileged user so Chrome runs with its real sandbox ON
+if ! id drvochrome >/dev/null 2>&1; then
+  useradd --system --create-home --home-dir "$APP_DIR/profiles" --shell /bin/bash drvochrome
+  echo ">>> Created unprivileged user 'drvochrome'"
+fi
+
 chmod +x "$APP_DIR/scripts/start-auth-chrome.sh"
 mkdir -p "$APP_DIR/profiles/pool-primary"
+chown -R drvochrome:drvochrome "$APP_DIR/profiles"
 
-echo ">>> [2/5] Updating .env with Real Chrome CDP & Auth Console settings..."
+echo ">>> [2/5] Ensuring .env has Real Chrome CDP & Auth Console settings..."
 touch "$APP_DIR/.env"
 
 upsert_env() {
@@ -45,7 +57,10 @@ upsert_env "WARM_TAB_PROVIDERS" "qwen,deepseek,mistral,claude,grok,gemini-web,ch
 upsert_env "AUTH_CONSOLE_TOKEN" "$TOKEN"
 upsert_env "AUTH_CONSOLE_NOVNC_URL" "/auth-vnc/vnc.html?autoconnect=true&resize=scale&path=auth-vnc/websockify"
 
-echo ">>> [3/5] Starting isolated Real Chrome under PM2 (drvo-auth-chrome)..."
+echo ">>> [3/5] Restarting isolated Real Chrome under PM2 (drvo-auth-chrome)..."
+pm2 stop drvo-auth-chrome >/dev/null 2>&1 || true
+pkill -f "Xvfb :20|Xvnc :20|x11vnc.*:20|websockify.*6082|profiles/pool-primary" >/dev/null 2>&1 || true
+sleep 1
 pm2 delete drvo-auth-chrome >/dev/null 2>&1 || true
 pm2 start bash --name drvo-auth-chrome --cwd "$APP_DIR" -- "$APP_DIR/scripts/start-auth-chrome.sh"
 pm2 save
@@ -58,22 +73,8 @@ echo ">>> [5/5] Restarting drvo-ai-providers with updated env..."
 pm2 restart drvo-ai-providers --update-env || pm2 start ecosystem.config.cjs
 pm2 save
 
-CURRENT_TOKEN="$(grep '^AUTH_CONSOLE_TOKEN=' "$APP_DIR/.env" | cut -d'=' -f2-)"
-
 echo ""
 echo "=================================================================="
-echo "  DRVO Real Chrome Warm-Tab Engine is READY!"
-echo "=================================================================="
-echo "  1) Open Auth Console: https://ai-providers.drvotech.com/playground/auth-console.html"
-echo "  2) AUTH_CONSOLE_TOKEN: $CURRENT_TOKEN"
-echo "  3) Add this location block inside CloudPanel Nginx Vhost for ai-providers.drvotech.com"
-echo "     to embed the live noVNC browser viewer inside Auth Console:"
-echo ""
-echo "     location /auth-vnc/ {"
-echo "       proxy_pass http://127.0.0.1:6082/;"
-echo "       proxy_http_version 1.1;"
-echo "       proxy_set_header Upgrade \$http_upgrade;"
-echo "       proxy_set_header Connection \"upgrade\";"
-echo "       proxy_read_timeout 3600;"
-echo "     }"
+echo "  DRVO Real Chrome (Xvnc + Openbox + Sandbox ON) is READY!"
+echo "  Auth Console: https://ai-providers.drvotech.com/playground/auth-console.html"
 echo "=================================================================="
