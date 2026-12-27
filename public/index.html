@@ -751,6 +751,7 @@
             <button class="provider-btn active" data-provider="auto">⚡ auto (fallback)</button>
           </div>
           <div style="display:flex; gap:8px;">
+            <button class="btn-ghost" id="downloadAllBtn">⬇️ تنزيل كل الردود (.txt)</button>
             <button class="btn-ghost" id="refreshBtn">تحديث الحالة</button>
             <button class="btn-ghost" id="clearBtn">مسح النتائج</button>
           </div>
@@ -853,6 +854,7 @@
     const state = {
       selectedProvider: 'auto',
       providersMeta: [],
+      runsHistory: [],
       file: null,
       busy: false,
       stats: loadStats()
@@ -900,6 +902,7 @@
     const sendAllBtn = document.getElementById('sendAllBtn');
     const refreshBtn = document.getElementById('refreshBtn');
     const clearBtn = document.getElementById('clearBtn');
+    const downloadAllBtn = document.getElementById('downloadAllBtn');
     const resetStatsBtn = document.getElementById('resetStatsBtn');
     const capTableBody = document.getElementById('capTableBody');
     const composerDock = document.getElementById('composerDock');
@@ -1178,7 +1181,61 @@
     }
     removeFileBtn.addEventListener('click', clearFile);
 
+    function formatRunAsTxt(runRecord) {
+      const lines = [];
+      lines.push('====================================================================');
+      lines.push(`PROMPT: ${runRecord.prompt}`);
+      lines.push(`TIME:   ${runRecord.timestamp}`);
+      lines.push('====================================================================');
+      lines.push('');
+
+      const sorted = [...runRecord.entries.values()].sort((a, b) => {
+        if (a.ok && !b.ok) return -1;
+        if (!a.ok && b.ok) return 1;
+        return (a.elapsed || 999) - (b.elapsed || 999);
+      });
+
+      lines.push('--- SUMMARY (Fastest First) ---');
+      for (const e of sorted) {
+        const statusLabel = e.done ? (e.ok ? `OK (${e.elapsed.toFixed(1)}s, ${e.chars} chars)` : `FAILED (HTTP ${e.status})`) : 'PENDING';
+        lines.push(`- ${e.usedProvider || e.provider} [${e.transport}]: ${statusLabel}`);
+      }
+      lines.push('');
+
+      for (const e of sorted) {
+        lines.push('--------------------------------------------------------------------');
+        lines.push(`PROVIDER: ${e.usedProvider || e.provider}${e.model ? ` (${e.model})` : ''} | HTTP ${e.status} | ${e.elapsed ? e.elapsed.toFixed(1) + 's' : 'pending'}`);
+        lines.push('--------------------------------------------------------------------');
+        lines.push(e.replyText || '(No reply yet)');
+        lines.push('');
+      }
+      return lines.join('\n');
+    }
+
+    function downloadTxtFile(filename, content) {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    downloadAllBtn.addEventListener('click', () => {
+      if (!state.runsHistory.length) {
+        alert('مفيش ردود حالياً للتنزيل.');
+        return;
+      }
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+      const fullText = state.runsHistory.map(formatRunAsTxt).join('\n\n');
+      downloadTxtFile(`drvo-ai-all-replies-${stamp}.txt`, fullText);
+    });
+
     clearBtn.addEventListener('click', () => {
+      state.runsHistory = [];
       runsContainer.innerHTML = '';
       runsContainer.appendChild(emptyState);
       emptyState.style.display = 'block';
@@ -1202,12 +1259,15 @@
             <span>💬 ${escapeHtml(message || '(صورة فقط)')}</span>
             ${thumbHtml}
           </div>
-          ${isMulti ? `
-            <div class="view-toggle">
-              <button class="active" data-mode="tabs">📑 Focus Tabs</button>
-              <button data-mode="grid">▦ Side-by-Side</button>
-            </div>
-          ` : ''}
+          <div style="display:flex; align-items:center; gap:8px;">
+            <button class="btn-ghost download-run-btn">⬇️ تنزيل .txt</button>
+            ${isMulti ? `
+              <div class="view-toggle">
+                <button class="active" data-mode="tabs">📑 Focus Tabs</button>
+                <button data-mode="grid">▦ Side-by-Side</button>
+              </div>
+            ` : ''}
+          </div>
         </div>
         ${isMulti ? `
           <div class="leaderboard">
@@ -1239,6 +1299,18 @@
       }
 
       const entries = new Map();
+      const runRecord = {
+        prompt: message || '(صورة فقط)',
+        timestamp: new Date().toLocaleString(),
+        entries
+      };
+      state.runsHistory.unshift(runRecord);
+
+      runEl.querySelector('.download-run-btn').addEventListener('click', () => {
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 16);
+        downloadTxtFile(`drvo-ai-replies-${stamp}.txt`, formatRunAsTxt(runRecord));
+      });
+
       let selectedName = targets[0];
 
       function selectTab(name) {
@@ -1350,6 +1422,9 @@
           entry.chars = isOk ? replyText.length : 0;
           entry.codeCount = isOk ? countCodeBlocks(replyText) : 0;
           entry.transport = data?.transport || entry.transport;
+          entry.usedProvider = data?.provider || name;
+          entry.model = data?.model || '';
+          entry.replyText = replyText;
 
           const usedProvider = data?.provider || name;
           const modelTag = data?.model ? `<span class="pill" style="padding:2px 7px; font-size:11px;">${escapeHtml(data.model)}</span>` : '';
