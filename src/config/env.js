@@ -17,7 +17,7 @@ export const env = {
   playwrightHeadless: parseBool(process.env.PLAYWRIGHT_HEADLESS, false),
   defaultTimeoutMs: parseIntSafe(process.env.DEFAULT_TIMEOUT_MS, 45000),
   maxConcurrentJobs: parseIntSafe(process.env.MAX_CONCURRENT_JOBS, 3),
-  fallbackOrder: (process.env.FALLBACK_ORDER || 'chatgpt,zai,lumo,deepseek,grepkit,plai,iask,deepai')
+  fallbackOrder: (process.env.FALLBACK_ORDER || 'chatgpt,zai,lumo,deepseek,grepkit,iask,deepai')
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean),

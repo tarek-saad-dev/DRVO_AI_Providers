@@ -126,6 +126,11 @@ async function executePlaiFlow({
           const notStopping = !sendText.includes('stop');
 
           if (notStopping && (footerVisible || stableTicks >= 2)) {
+            if (/couldn't verify your browser|cloudflare turnstile/i.test(currentText)) {
+              const err = new Error('PLAI Chat returned a Cloudflare Turnstile verification error.');
+              err.statusCode = 503;
+              throw err;
+            }
             steps.push({ action: 'read_reply', selector: replyMatch.selector });
             return {
               ok: true,

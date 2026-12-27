@@ -9,8 +9,8 @@
 
 ### Recommended: Unified Auto-Fallback Endpoint
 - **`POST https://ai-providers.drvotech.com/api/v1/chat`**
-  - Set `"provider": "auto"` (default) to automatically try providers in fallback order (`chatgpt` → `zai` → `lumo` → `deepseek` → `grepkit` → `plai` → `iask` → `deepai`).
-  - Or pick a specific provider: `"chatgpt"`, `"zai"`, `"lumo"`, `"deepseek"`, `"grepkit"`, `"plai"`, `"iask"`, or `"deepai"`.
+  - Set `"provider": "auto"` (default) to automatically try providers in fallback order (`chatgpt` → `zai` → `lumo` → `deepseek` → `grepkit` → `iask` → `deepai`).
+  - Or pick a specific provider: `"chatgpt"`, `"zai"`, `"lumo"`, `"deepseek"`, `"grepkit"`, `"iask"`, or `"deepai"`.
 - **`GET https://ai-providers.drvotech.com/api/v1/providers`** — Lists available providers, image support, & fallback order.
 - **`GET https://ai-providers.drvotech.com/playground`** — Interactive web UI to test all providers.
 
