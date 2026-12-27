@@ -49,6 +49,29 @@ function readDiskUsagePct() {
 async function runCycle(cycleIdx) {
   const provider = cfg.providers[cycleIdx % cfg.providers.length];
   const health = await fetch(`${cfg.baseUrl}/health`).then((r) => r.json()).catch((e) => ({ error: e.message }));
+
+  // Adaptive Background Throttling: defer P4 soak probe if VPS CPU PSI is elevated or interactive queue is active
+  const cpuPsi10 = health?.system?.psi?.cpu?.someAvg10 ?? 0;
+  const activeQueue = health?.queue?.active ?? 0;
+  if (cpuPsi10 > 20 || activeQueue > 0) {
+    const deferredRecord = {
+      ts: new Date().toISOString(),
+      cycle: cycleIdx + 1,
+      provider,
+      ok: true,
+      deferred: true,
+      deferReason: cpuPsi10 > 20 ? `cpu_psi_${cpuPsi10}` : `active_queue_${activeQueue}`,
+      http: 0,
+      ms: 0,
+      diskPct: readDiskUsagePct(),
+      system: health.system || null,
+      openCircuits: health.circuits?.openCount ?? null
+    };
+    fs.appendFileSync(logPath, JSON.stringify(deferredRecord) + '\n', 'utf8');
+    console.log(`[soak #${deferredRecord.cycle}] DEFERRED (${deferredRecord.deferReason}) to protect interactive P0/P1 traffic`);
+    return deferredRecord;
+  }
+
   const t0 = Date.now();
   let ok = false;
   let http = 0;
@@ -58,9 +81,13 @@ async function runCycle(cycleIdx) {
   try {
     const res = await fetch(`${cfg.baseUrl}/v1/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-DRVO-Priority': 'P4'
+      },
       body: JSON.stringify({
         model: provider,
+        priority: 'P4',
         timeout_ms: 45000,
         messages: [{ role: 'user', content: 'Reply OK.' }]
       })

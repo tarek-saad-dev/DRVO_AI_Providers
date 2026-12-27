@@ -1,4 +1,10 @@
 import fs from 'node:fs';
+import {
+  extractUpstreamError,
+  normalizeMessagesForProvider,
+  normalizeToolsForProvider
+} from '../../services/requestNormalizer.js';
+import { classifyError } from '../../utils/circuitBreaker.js';
 
 async function discoverFirstChatModel(baseUrl, apiKey, extraHeaders = {}) {
   try {
@@ -164,7 +170,9 @@ export async function runOpenAiCompatiblePrompt({
     throw err;
   }
 
-  const finalMessages = buildMessagesPayload({ messages, message, image, supportsImages });
+  const rawMessages = buildMessagesPayload({ messages, message, image, supportsImages });
+  const finalMessages = normalizeMessagesForProvider(rawMessages, providerName, { supportsImages });
+  const normalizedTools = normalizeToolsForProvider(tools, providerName);
   const shouldStream = Boolean(stream && typeof onChunk === 'function');
 
   const controller = new AbortController();
@@ -179,8 +187,8 @@ export async function runOpenAiCompatiblePrompt({
         messages: finalMessages
       };
       if (typeof temperature === 'number') reqBody.temperature = temperature;
-      if (Array.isArray(tools) && tools.length > 0) {
-        reqBody.tools = tools;
+      if (Array.isArray(normalizedTools) && normalizedTools.length > 0) {
+        reqBody.tools = normalizedTools;
         if (toolChoice !== undefined && toolChoice !== null) reqBody.tool_choice = toolChoice;
       }
       if (responseFormat && typeof responseFormat === 'object') {
@@ -231,9 +239,15 @@ export async function runOpenAiCompatiblePrompt({
     }
 
     if (!response.ok) {
-      const msg = data?.error?.message || data?.message || `HTTP ${response.status} from ${providerName}`;
+      const msg = extractUpstreamError(data, response.status, providerName);
       const err = new Error(msg);
       err.statusCode = response.status >= 400 && response.status < 600 ? response.status : 502;
+      err.errorCategory = classifyError(msg, err.statusCode);
+      const retryAfterHeader = response.headers.get('retry-after');
+      if (retryAfterHeader) {
+        const sec = Number(retryAfterHeader);
+        if (Number.isFinite(sec) && sec > 0) err.retryAfterMs = sec * 1000;
+      }
       throw err;
     }
 

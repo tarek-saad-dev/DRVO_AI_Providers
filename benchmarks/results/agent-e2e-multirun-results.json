@@ -1,0 +1,628 @@
+{
+  "generatedAt": "2026-12-27T21:33:35.622Z",
+  "isolated": [
+    {
+      "name": "1. Normalizer: multimodal tool->user split, developer->system, Gemini schema & array error",
+      "passed": true,
+      "ms": 2,
+      "detail": "multimodal tool split + Gemini schema/array error verified"
+    },
+    {
+      "name": "2. Circuit Breaker: 400/413/safety_refusal do NOT trip health; 429 -> RATE_LIMITED",
+      "passed": true,
+      "ms": 1,
+      "detail": "client/request errors isolated from provider outage circuit"
+    },
+    {
+      "name": "3. Capability Pre-Filtering: skips text-only & over-tool providers before dispatch",
+      "passed": true,
+      "ms": 45,
+      "detail": "groq skipped upfront (0 wasted calls); gemini succeeded"
+    },
+    {
+      "name": "4. Safety Refusal: respected cleanly, NOT retried on another provider, circuit stays CLOSED",
+      "passed": true,
+      "ms": 6,
+      "detail": "safety refusal surfaced with protocolSuccess=false, 0 retries, circuit CLOSED"
+    },
+    {
+      "name": "5. Priority Queue: P1 interactive preempts P4 background tasks",
+      "passed": true,
+      "ms": 35,
+      "detail": "order=holder -> P1-interactive -> P4-bg"
+    }
+  ],
+  "live": {
+    "runs": 3,
+    "screenshotSizesKb": {
+      "800x500": 39,
+      "1200x750": 83
+    },
+    "summaryByScenario": {
+      "tool_scaling_1": {
+        "runs": 3,
+        "okCount": 3,
+        "successRatePct": 100,
+        "minMs": 773,
+        "p50Ms": 936,
+        "avgMs": 1005,
+        "p95Ms": 1305,
+        "maxMs": 1305,
+        "avgQueueWaitMs": 0,
+        "avgPromptTokens": 103,
+        "avgCompletionTokens": 33,
+        "providers": {
+          "gemini": 3
+        }
+      },
+      "tool_scaling_5": {
+        "runs": 3,
+        "okCount": 3,
+        "successRatePct": 100,
+        "minMs": 786,
+        "p50Ms": 1078,
+        "avgMs": 1586,
+        "p95Ms": 2893,
+        "maxMs": 2893,
+        "avgQueueWaitMs": 0,
+        "avgPromptTokens": 421,
+        "avgCompletionTokens": 37,
+        "providers": {
+          "gemini": 3
+        }
+      },
+      "tool_scaling_10": {
+        "runs": 3,
+        "okCount": 3,
+        "successRatePct": 100,
+        "minMs": 722,
+        "p50Ms": 749,
+        "avgMs": 755,
+        "p95Ms": 794,
+        "maxMs": 794,
+        "avgQueueWaitMs": 0,
+        "avgPromptTokens": 826,
+        "avgCompletionTokens": 36,
+        "providers": {
+          "gemini": 3
+        }
+      },
+      "tool_scaling_35": {
+        "runs": 3,
+        "okCount": 3,
+        "successRatePct": 100,
+        "minMs": 986,
+        "p50Ms": 1142,
+        "avgMs": 1137,
+        "p95Ms": 1283,
+        "maxMs": 1283,
+        "avgQueueWaitMs": 0,
+        "avgPromptTokens": 2901,
+        "avgCompletionTokens": 35,
+        "providers": {
+          "gemini": 3
+        }
+      },
+      "multimodal_tool_turn2_800x500": {
+        "runs": 3,
+        "okCount": 3,
+        "successRatePct": 100,
+        "minMs": 1036,
+        "p50Ms": 1116,
+        "avgMs": 1127,
+        "p95Ms": 1230,
+        "maxMs": 1230,
+        "avgQueueWaitMs": 0,
+        "avgPromptTokens": 1668,
+        "avgCompletionTokens": 21,
+        "providers": {
+          "gemini": 3
+        }
+      },
+      "multimodal_tool_turn2_1200x750": {
+        "runs": 3,
+        "okCount": 3,
+        "successRatePct": 100,
+        "minMs": 1205,
+        "p50Ms": 2249,
+        "avgMs": 4857,
+        "p95Ms": 11118,
+        "maxMs": 11118,
+        "avgQueueWaitMs": 0,
+        "avgPromptTokens": 1359,
+        "avgCompletionTokens": 41,
+        "providers": {
+          "gemini": 2,
+          "gemini-web": 1
+        }
+      }
+    },
+    "rawRecords": [
+      {
+        "round": 1,
+        "scenario": "tool_scaling_35",
+        "ok": true,
+        "status": 200,
+        "ms": 1283,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 2901,
+        "completionTokens": 35,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": [
+          {
+            "provider": "groq",
+            "reason": "payload_limit:tool_count_35_gt_24"
+          },
+          {
+            "provider": "deepseek",
+            "reason": "payload_limit:tool_count_35_gt_16"
+          },
+          {
+            "provider": "gemini-web",
+            "reason": "payload_limit:tool_count_35_gt_16"
+          },
+          {
+            "provider": "chatgpt",
+            "reason": "payload_limit:tool_count_35_gt_12"
+          },
+          {
+            "provider": "talkai",
+            "reason": "payload_limit:tool_count_35_gt_12"
+          },
+          {
+            "provider": "deepai",
+            "reason": "payload_limit:tool_count_35_gt_12"
+          }
+        ]
+      },
+      {
+        "round": 1,
+        "scenario": "multimodal_tool_turn2_1200x750",
+        "ok": true,
+        "status": 200,
+        "ms": 1205,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 1690,
+        "completionTokens": 35,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 1,
+        "scenario": "tool_scaling_10",
+        "ok": true,
+        "status": 200,
+        "ms": 794,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 826,
+        "completionTokens": 35,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 1,
+        "scenario": "tool_scaling_5",
+        "ok": true,
+        "status": 200,
+        "ms": 1078,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 421,
+        "completionTokens": 40,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 1,
+        "scenario": "multimodal_tool_turn2_800x500",
+        "ok": true,
+        "status": 200,
+        "ms": 1230,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 1668,
+        "completionTokens": 21,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 1,
+        "scenario": "tool_scaling_1",
+        "ok": true,
+        "status": 200,
+        "ms": 936,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 103,
+        "completionTokens": 26,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 2,
+        "scenario": "multimodal_tool_turn2_1200x750",
+        "ok": true,
+        "status": 200,
+        "ms": 2249,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 1690,
+        "completionTokens": 37,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 2,
+        "scenario": "multimodal_tool_turn2_800x500",
+        "ok": true,
+        "status": 200,
+        "ms": 1116,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 1668,
+        "completionTokens": 21,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 2,
+        "scenario": "tool_scaling_1",
+        "ok": true,
+        "status": 200,
+        "ms": 773,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 103,
+        "completionTokens": 35,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 2,
+        "scenario": "tool_scaling_10",
+        "ok": true,
+        "status": 200,
+        "ms": 749,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 826,
+        "completionTokens": 37,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 2,
+        "scenario": "tool_scaling_5",
+        "ok": true,
+        "status": 200,
+        "ms": 2893,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 421,
+        "completionTokens": 35,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 2,
+        "scenario": "tool_scaling_35",
+        "ok": true,
+        "status": 200,
+        "ms": 986,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 2901,
+        "completionTokens": 35,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": [
+          {
+            "provider": "groq",
+            "reason": "payload_limit:tool_count_35_gt_24"
+          },
+          {
+            "provider": "deepseek",
+            "reason": "payload_limit:tool_count_35_gt_16"
+          },
+          {
+            "provider": "gemini-web",
+            "reason": "payload_limit:tool_count_35_gt_16"
+          },
+          {
+            "provider": "chatgpt",
+            "reason": "payload_limit:tool_count_35_gt_12"
+          },
+          {
+            "provider": "talkai",
+            "reason": "payload_limit:tool_count_35_gt_12"
+          },
+          {
+            "provider": "deepai",
+            "reason": "payload_limit:tool_count_35_gt_12"
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "scenario": "tool_scaling_35",
+        "ok": true,
+        "status": 200,
+        "ms": 1142,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 2901,
+        "completionTokens": 35,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": [
+          {
+            "provider": "groq",
+            "reason": "payload_limit:tool_count_35_gt_24"
+          },
+          {
+            "provider": "deepseek",
+            "reason": "payload_limit:tool_count_35_gt_16"
+          },
+          {
+            "provider": "gemini-web",
+            "reason": "payload_limit:tool_count_35_gt_16"
+          },
+          {
+            "provider": "chatgpt",
+            "reason": "payload_limit:tool_count_35_gt_12"
+          },
+          {
+            "provider": "talkai",
+            "reason": "payload_limit:tool_count_35_gt_12"
+          },
+          {
+            "provider": "deepai",
+            "reason": "payload_limit:tool_count_35_gt_12"
+          }
+        ]
+      },
+      {
+        "round": 3,
+        "scenario": "tool_scaling_10",
+        "ok": true,
+        "status": 200,
+        "ms": 722,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 826,
+        "completionTokens": 35,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 3,
+        "scenario": "multimodal_tool_turn2_800x500",
+        "ok": true,
+        "status": 200,
+        "ms": 1036,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 1668,
+        "completionTokens": 21,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 3,
+        "scenario": "tool_scaling_1",
+        "ok": true,
+        "status": 200,
+        "ms": 1305,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 103,
+        "completionTokens": 38,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 3,
+        "scenario": "tool_scaling_5",
+        "ok": true,
+        "status": 200,
+        "ms": 786,
+        "queueWaitMs": 0,
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 421,
+        "completionTokens": 37,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      },
+      {
+        "round": 3,
+        "scenario": "multimodal_tool_turn2_1200x750",
+        "ok": true,
+        "status": 200,
+        "ms": 11118,
+        "queueWaitMs": 0,
+        "provider": "gemini-web",
+        "model": "gemini-web",
+        "protocolStatus": "ok",
+        "hasToolCall": true,
+        "promptTokens": 698,
+        "completionTokens": 51,
+        "attempts": [
+          {
+            "provider": "gemini",
+            "ok": false,
+            "statusCode": 429,
+            "errorCategory": "rate_limit",
+            "error": "You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 15, model: gemini-3.5-flash-lite, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com"
+          },
+          {
+            "provider": "deepseek",
+            "ok": false,
+            "statusCode": 503,
+            "errorCategory": "challenge_blocked",
+            "error": "DeepSeek (Warm) triggered CHALLENGE: Challenge element matched ([class*=\"captcha\"])"
+          },
+          {
+            "provider": "gemini-web",
+            "ok": true,
+            "protocolStatus": "ok"
+          }
+        ],
+        "skippedIncompatible": []
+      }
+    ]
+  }
+}
