@@ -82,8 +82,15 @@ async function executeEaseMateFlow({
       throw err;
     }
 
-    // Dismiss any promotional modal with Escape
-    await page.waitForTimeout(1000);
+    // Dismiss any promotional modal or GDPR consent overlay
+    await page.waitForTimeout(1200);
+    for (const closeSel of ['.ant-modal-close', 'button.fc-cta-consent', 'button[aria-label="Close"]']) {
+      const btn = page.locator(closeSel).first();
+      if (await btn.isVisible().catch(() => false)) {
+        await btn.click().catch(() => {});
+        await page.waitForTimeout(300);
+      }
+    }
     await page.keyboard.press('Escape').catch(() => {});
 
     const inputMatch = await findFirstVisible(page, SELECTORS.promptInput, 20000);

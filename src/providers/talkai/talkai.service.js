@@ -82,6 +82,18 @@ async function executeTalkAiFlow({
       throw err;
     }
 
+    // Dismiss EU GDPR cookie consent banner (Google Funding Choices) if shown on European VPS
+    const consentBtn = await findFirstVisible(
+      page,
+      ['button.fc-cta-consent', 'button[aria-label="Consent"]', '.fc-consent-root button.fc-primary-button'],
+      2500
+    );
+    if (consentBtn) {
+      await consentBtn.locator.click();
+      steps.push({ action: 'click', selector: consentBtn.selector, note: 'Dismissed GDPR consent' });
+      await page.waitForTimeout(400);
+    }
+
     const inputMatch = await findFirstVisible(page, SELECTORS.promptInput, 20000);
     if (!inputMatch) {
       const err = new Error('Could not find the TalkAI prompt text box on the page.');
