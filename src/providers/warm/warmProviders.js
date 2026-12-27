@@ -112,6 +112,7 @@ export const WARM_PROVIDER_CONFIGS = {
       promptInput: [
         'div.ProseMirror[contenteditable="true"]',
         'textarea[placeholder*="Ask" i]',
+        'textarea[placeholder*="اسأل"]',
         'div[contenteditable="true"][role="textbox"]',
         'textarea'
       ],
@@ -119,21 +120,31 @@ export const WARM_PROVIDER_CONFIGS = {
       sendButton: [
         'button[type="submit"][aria-label*="Send" i]',
         'button[aria-label*="Send" i]',
+        'button[aria-label*="إرسال"]',
         'form button[type="submit"]'
       ],
-      stopButton: ['button[aria-label*="Stop" i]'],
+      stopButton: [
+        'button[aria-label*="Stop" i]',
+        'button[aria-label*="إيقاف"]',
+        'button[aria-label*="توقف"]'
+      ],
       assistantMessage: [
         '[data-message-author-role="assistant"] .prose',
+        '[data-message-author-role="assistant"] [data-testid="text-message-part"]',
         '[data-message-author-role="assistant"]',
         '.prose.markdown-body',
         'article .prose'
       ],
-      thinkingBlock: ['details', '[class*="thought"]'],
-      completionIndicator: ['button[aria-label*="Copy" i]'],
+      thinkingBlock: ['details', '[class*="thought"]', '[class*="thinking"]'],
+      completionIndicator: [
+        'button[aria-label*="Copy" i]',
+        'button[aria-label*="نسخ"]'
+      ],
       newChatButton: [
         'a[href="/chat"]',
         'button[aria-label*="New chat" i]',
-        'a:has-text("New chat")'
+        'a:has-text("New chat")',
+        'a:has-text("محادثة جديدة")'
       ],
       loginWall: ['button:has-text("Sign in")', 'a[href*="auth.mistral.ai"]'],
       challenge: COMMON_CHALLENGES

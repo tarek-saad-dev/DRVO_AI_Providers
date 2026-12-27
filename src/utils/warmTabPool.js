@@ -536,6 +536,15 @@ export async function runWarmTabPrompt(
           (snap.count > 0 && snap.text.length > 0 && snap.text !== beforeSnap.text);
 
         if (isNewReply && snap.text.length > 0) {
+          // Skip transient "Thinking..." / "يفكر..." placeholders before actual answer starts
+          const isPlaceholderOnly =
+            (config.placeholderPattern && config.placeholderPattern.test(snap.text)) ||
+            /^(يفكر|جاري التفكير|thinking\.{0,3}|searching\.{0,3})[\s\d:مصباحًAMPM.-]*$/i.test(snap.text);
+          if (isPlaceholderOnly) {
+            await page.waitForTimeout(200);
+            continue;
+          }
+
           // Check rate limit text inside reply if configured
           if (config.rateLimitPattern && config.rateLimitPattern.test(snap.text)) {
             slot.status = 'COOLDOWN';
