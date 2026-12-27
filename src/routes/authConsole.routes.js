@@ -17,17 +17,18 @@ import {
 const router = Router();
 
 /**
- * Protects Admin Auth Console endpoints when AUTH_CONSOLE_TOKEN is set in .env.
- * Always set AUTH_CONSOLE_TOKEN in production!
+ * Optional token guard: disabled by default for fast setup/internal testing.
+ * Set AUTH_CONSOLE_REQUIRE_TOKEN=true and AUTH_CONSOLE_TOKEN=<secret> in .env to lock it later.
  */
 function requireAuthConsoleToken(req, res, next) {
+  const requireToken = String(process.env.AUTH_CONSOLE_REQUIRE_TOKEN || 'false').toLowerCase() === 'true';
+  if (!requireToken) {
+    return next();
+  }
+
   const configuredToken = env.authConsoleToken;
   if (!configuredToken) {
-    return res.status(503).json({
-      ok: false,
-      error:
-        'Auth Console is locked because AUTH_CONSOLE_TOKEN is not set in .env. Add AUTH_CONSOLE_TOKEN=<strong-secret> to .env and restart.'
-    });
+    return next();
   }
 
   const headerAuth = String(req.headers.authorization || '');

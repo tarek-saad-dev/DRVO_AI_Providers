@@ -98,19 +98,8 @@
 </head>
 <body>
   <div class="container">
-    <!-- Token Gate -->
-    <div id="authGate" class="card auth-gate">
-      <h2>🔐 DRVO Admin Auth Console</h2>
-      <p style="color:var(--muted);font-size:0.9rem">
-        أدخل قيمة <span class="mono">AUTH_CONSOLE_TOKEN</span> من ملف <span class="mono">.env</span> للتحكم في Real Chrome والـ Warm Tabs.
-      </p>
-      <input id="tokenInput" type="password" placeholder="AUTH_CONSOLE_TOKEN..." />
-      <button class="btn primary" style="width:100%" onclick="saveTokenAndLoad()">دخول</button>
-      <p id="authError" style="color:#fca5a5;font-size:0.85rem;margin-top:10px"></p>
-    </div>
-
     <!-- Main Dashboard -->
-    <div id="dashboard" class="hidden">
+    <div id="dashboard">
       <header>
         <div>
           <h1>
@@ -124,7 +113,6 @@
           <button id="btnTakeover" class="btn takeover" onclick="startTakeover()">🖐️ المتصفح معاك</button>
           <button id="btnResume" class="btn resume hidden" onclick="finishTakeover()">✅ خلصت، كمل</button>
           <button class="btn" onclick="refreshStatus()">🔄 تحديث</button>
-          <button class="btn danger" onclick="logout()">خروج</button>
         </div>
       </header>
 
@@ -195,38 +183,12 @@
         ...options,
         headers: {
           'Content-Type': 'application/json',
-          'x-auth-token': token,
           ...(options.headers || {})
         }
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       return data;
-    }
-
-    async function saveTokenAndLoad() {
-      const input = document.getElementById('tokenInput').value.trim();
-      if (!input) return;
-      token = input;
-      document.getElementById('authError').textContent = '';
-      try {
-        await refreshStatus();
-        sessionStorage.setItem(STORAGE_KEY, token);
-        document.getElementById('authGate').classList.add('hidden');
-        document.getElementById('dashboard').classList.remove('hidden');
-        clearInterval(pollTimer);
-        pollTimer = setInterval(refreshStatus, 6000);
-      } catch (err) {
-        document.getElementById('authError').textContent = err.message;
-      }
-    }
-
-    function logout() {
-      sessionStorage.removeItem(STORAGE_KEY);
-      token = '';
-      clearInterval(pollTimer);
-      document.getElementById('dashboard').classList.add('hidden');
-      document.getElementById('authGate').classList.remove('hidden');
     }
 
     function statusClass(s) {
@@ -397,10 +359,8 @@
       }
     }
 
-    if (token) {
-      document.getElementById('tokenInput').value = token;
-      saveTokenAndLoad();
-    }
+    refreshStatus().catch((err) => showToast('❌ ' + err.message));
+    pollTimer = setInterval(() => refreshStatus().catch(() => {}), 6000);
   </script>
 </body>
 </html>
