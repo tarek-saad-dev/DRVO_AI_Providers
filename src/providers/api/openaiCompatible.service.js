@@ -4,6 +4,7 @@ import {
   normalizeMessagesForProvider,
   normalizeToolsForProvider
 } from '../../services/requestNormalizer.js';
+import { thoughtSignatureStore } from '../../services/thoughtSignatureStore.js';
 import { classifyError } from '../../utils/circuitBreaker.js';
 
 async function discoverFirstChatModel(baseUrl, apiKey, extraHeaders = {}) {
@@ -114,6 +115,7 @@ async function consumeSseResponse(response, onChunk) {
             function: { name: '', arguments: '' }
           };
           if (tc.id) existing.id = tc.id;
+          if (tc.extra_content) existing.extra_content = tc.extra_content;
           if (tc.function?.name) existing.function.name += tc.function.name;
           if (tc.function?.arguments) existing.function.arguments += tc.function.arguments;
           toolCallsByIndex.set(idx, existing);
@@ -171,7 +173,16 @@ export async function runOpenAiCompatiblePrompt({
   }
 
   const rawMessages = buildMessagesPayload({ messages, message, image, supportsImages });
-  const finalMessages = normalizeMessagesForProvider(rawMessages, providerName, { supportsImages });
+  const normalizedMessages = normalizeMessagesForProvider(rawMessages, providerName, { supportsImages });
+  const {
+    messages: finalMessages,
+    restoredCount: sigRestored,
+    fallbackCount: sigFallback
+  } = thoughtSignatureStore.rehydrateMessages(normalizedMessages, providerName);
+  const signatureTrace =
+    sigRestored > 0 || sigFallback > 0
+      ? { restoredCount: sigRestored, fallbackCount: sigFallback }
+      : null;
   const normalizedTools = normalizeToolsForProvider(tools, providerName);
   const shouldStream = Boolean(stream && typeof onChunk === 'function');
 
@@ -258,6 +269,12 @@ export async function runOpenAiCompatiblePrompt({
         onChunk?.(delta);
       };
       const streamRes = await consumeSseResponse(response, wrappedChunk);
+      if (streamRes.toolCalls?.length) {
+        thoughtSignatureStore.remember(streamRes.toolCalls, {
+          provider: providerName,
+          model: streamRes.model || targetModel
+        });
+      }
       return {
         ok: true,
         provider: providerName,
@@ -268,7 +285,8 @@ export async function runOpenAiCompatiblePrompt({
         steps: [{ action: 'api_stream', target: baseUrl, model: targetModel }],
         reply: streamRes.reply,
         toolCalls: streamRes.toolCalls,
-        finishReason: streamRes.finishReason
+        finishReason: streamRes.finishReason,
+        signatureTrace
       };
     }
 
@@ -276,6 +294,12 @@ export async function runOpenAiCompatiblePrompt({
     const msgObj = choice.message || {};
     const reply = typeof msgObj.content === 'string' ? msgObj.content.trim() : null;
     const toolCalls = Array.isArray(msgObj.tool_calls) && msgObj.tool_calls.length > 0 ? msgObj.tool_calls : null;
+    if (toolCalls?.length) {
+      thoughtSignatureStore.remember(toolCalls, {
+        provider: providerName,
+        model: data?.model || targetModel
+      });
+    }
 
     return {
       ok: true,
@@ -288,7 +312,8 @@ export async function runOpenAiCompatiblePrompt({
       reply,
       toolCalls,
       finishReason: choice.finish_reason || (toolCalls ? 'tool_calls' : 'stop'),
-      usage: data?.usage || null
+      usage: data?.usage || null,
+      signatureTrace
     };
   } finally {
     clearTimeout(timer);

@@ -348,7 +348,7 @@ router.get('/providers', (_req, res) => {
       transport: r.id === 'agent-act' || r.id === 'agent-extract' || r.id === 'agent-vision' ? 'api' : 'warm-dom',
       available: r.order.some((name) => PROVIDERS[name]?.isAvailable()),
       inFallback: false,
-      supportsImages: r.id === 'agent-vision' || r.id === 'agent-plan',
+      supportsImages: r.id === 'agent-act' || r.id === 'agent-vision' || r.id === 'agent-plan',
       supportsTools: true,
       webSearch: r.id === 'agent-research',
       speedTier: r.id === 'agent-act' || r.id === 'agent-extract' ? 'ultra-fast' : 'fast',
@@ -396,8 +396,12 @@ router.get('/roles', (_req, res) => {
 router.post('/chat', uploadSingleImage, async (req, res, next) => {
   try {
     const body = req.body ?? {};
-    const requestedProvider = String(body.provider || 'auto').trim().toLowerCase();
-    const requestedRole = typeof body.role === 'string' && body.role.trim() ? body.role.trim().toLowerCase() : null;
+    let requestedProvider = String(body.provider || 'auto').trim().toLowerCase();
+    let requestedRole = typeof body.role === 'string' && body.role.trim() ? body.role.trim().toLowerCase() : null;
+    if (requestedProvider.startsWith('role:')) {
+      requestedRole = requestedProvider.slice(5);
+      requestedProvider = 'auto';
+    }
     const message = typeof body.message === 'string' ? body.message.trim() : '';
     const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : undefined;
     const submit = parseBool(body.submit, true);

@@ -35,6 +35,7 @@ import {
   normalizeMessagesForProvider,
   normalizeToolsForProvider
 } from '../src/services/requestNormalizer.js';
+import { ThoughtSignatureStore } from '../src/services/thoughtSignatureStore.js';
 import {
   canAttemptProvider,
   classifyError,
@@ -349,6 +350,43 @@ async function runIsolatedSuite() {
       await Promise.all([hold, p4, p1]);
       assert.deepEqual(order, ['holder', 'P1-interactive', 'P4-bg']);
       return 'order=holder -> P1-interactive -> P4-bg';
+    });
+
+    await runCase('6. ThoughtSignatureStore: durable disk persistence across restart + parallel tool calls + foreign fallback', async () => {
+      const tmpFile = path.resolve(process.cwd(), 'data', `test-sigs-${Date.now()}.json`);
+      try {
+        const s1 = new ThoughtSignatureStore(tmpFile);
+        const savedCount = s1.remember([
+          { id: 'call_p1', extra_content: { google: { thought_signature: 'SIG_ALPHA_1' } } },
+          { id: 'call_p2', extra_content: { google: { thought_signature: 'SIG_BETA_2' } } }
+        ], { provider: 'gemini', model: 'gemini-2.5-flash' });
+        assert.equal(savedCount, 2);
+
+        // Simulate gateway process restart by loading a fresh instance from disk
+        const s2 = new ThoughtSignatureStore(tmpFile);
+        const rehydrated = s2.rehydrateMessages([
+          { role: 'user', content: 'run parallel tools' },
+          {
+            role: 'assistant',
+            content: null,
+            tool_calls: [
+              { id: 'call_p1', type: 'function', function: { name: 'browser_open', arguments: '{"url":"https://a.com"}' } },
+              { id: 'call_p2', type: 'function', function: { name: 'browser_open', arguments: '{"url":"https://b.com"}' } },
+              { id: 'call_foreign_groq', type: 'function', function: { name: 'browser_read', arguments: '{}' } }
+            ]
+          }
+        ], 'gemini');
+
+        assert.equal(rehydrated.restoredCount, 2);
+        assert.equal(rehydrated.fallbackCount, 1);
+        const tcs = rehydrated.messages[1].tool_calls;
+        assert.equal(tcs[0].extra_content.google.thought_signature, 'SIG_ALPHA_1');
+        assert.equal(tcs[1].extra_content.google.thought_signature, 'SIG_BETA_2');
+        assert.equal(tcs[2].extra_content.google.thought_signature, 'skip_thought_signature_validator');
+        return 'restored 2 exact parallel signatures across restart + 1 foreign fallback';
+      } finally {
+        try { fs.unlinkSync(tmpFile); } catch {}
+      }
     });
   } finally {
     restore();
