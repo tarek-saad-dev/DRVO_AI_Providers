@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { env } from '../config/env.js';
 import { resolveImageInput, uploadSingleImage } from '../middleware/upload.js';
+import { buildApiProviders } from '../providers/api/apiProviders.js';
 import { runChatGptPrompt } from '../providers/chatgpt/chatgpt.service.js';
 import { runDeepAiPrompt } from '../providers/deepai/deepai.service.js';
 import {
@@ -17,56 +18,66 @@ import { runZaiPrompt } from '../providers/zai/zai.service.js';
 const router = Router();
 
 const PROVIDERS = {
+  ...buildApiProviders(),
   chatgpt: {
     name: 'chatgpt',
+    transport: 'dom',
     supportsImages: true,
     isAvailable: () => true,
     run: runChatGptPrompt
   },
   zai: {
     name: 'zai',
+    transport: 'dom',
     supportsImages: false,
     isAvailable: () => true,
     run: runZaiPrompt
   },
   lumo: {
     name: 'lumo',
+    transport: 'dom',
     supportsImages: false,
     isAvailable: () => true,
     run: runLumoPrompt
   },
   deepseek: {
     name: 'deepseek',
+    transport: 'dom',
     supportsImages: true,
     isAvailable: () => isDeepSeekSessionConfigured(),
     run: runDeepSeekPrompt
   },
   grepkit: {
     name: 'grepkit',
+    transport: 'dom',
     supportsImages: true,
     isAvailable: () => true,
     run: runGrepKitPrompt
   },
-  plai: {
-    name: 'plai',
-    supportsImages: false,
-    isAvailable: () => true,
-    run: runPlaiPrompt
-  },
   iask: {
     name: 'iask',
+    transport: 'dom',
     supportsImages: false,
     isAvailable: () => true,
     run: runIaskPrompt
   },
   deepai: {
     name: 'deepai',
+    transport: 'dom',
     supportsImages: false,
     isAvailable: () => true,
     run: runDeepAiPrompt
   },
+  plai: {
+    name: 'plai',
+    transport: 'dom',
+    supportsImages: false,
+    isAvailable: () => true,
+    run: runPlaiPrompt
+  },
   duckai: {
     name: 'duckai',
+    transport: 'dom',
     supportsImages: true,
     isAvailable: () => true,
     run: runDuckAiPrompt
@@ -85,6 +96,7 @@ router.get('/providers', (_req, res) => {
     fallbackOrder: env.fallbackOrder,
     providers: Object.values(PROVIDERS).map((p) => ({
       name: p.name,
+      transport: p.transport || 'dom',
       available: p.isAvailable(),
       supportsImages: p.supportsImages
     }))

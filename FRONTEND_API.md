@@ -9,9 +9,9 @@
 
 ### Recommended: Unified Auto-Fallback Endpoint
 - **`POST https://ai-providers.drvotech.com/api/v1/chat`**
-  - Set `"provider": "auto"` (default) to automatically try providers in fallback order (`chatgpt` → `zai` → `lumo` → `deepseek` → `grepkit` → `iask` → `deepai`).
-  - Or pick a specific provider: `"chatgpt"`, `"zai"`, `"lumo"`, `"deepseek"`, `"grepkit"`, `"iask"`, or `"deepai"`.
-- **`GET https://ai-providers.drvotech.com/api/v1/providers`** — Lists available providers, image support, & fallback order.
+  - Set `"provider": "auto"` (default) to automatically try configured Free-Tier APIs first (`groq` → `cerebras` → `gemini` → `openrouter` → `cloudflare`), then fall back seamlessly to the 7 live browser DOM providers (`chatgpt` → `zai` → `lumo` → `deepseek` → `grepkit` → `iask` → `deepai`).
+  - Or pick any specific provider by name (`"chatgpt"`, `"zai"`, `"lumo"`, `"deepseek"`, `"grepkit"`, `"iask"`, `"deepai"`, `"groq"`, `"cerebras"`, `"gemini"`, `"openrouter"`, `"cloudflare"`).
+- **`GET https://ai-providers.drvotech.com/api/v1/providers`** — Lists all providers, `transport` (`api` vs `dom`), `available`, `supportsImages`, & `fallbackOrder`.
 - **`GET https://ai-providers.drvotech.com/playground`** — Interactive web UI to test all providers.
 
 ### Direct Provider Endpoints
