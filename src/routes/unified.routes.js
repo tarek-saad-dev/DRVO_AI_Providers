@@ -298,30 +298,71 @@ const PROVIDER_META = {
   }
 };
 
+const TOOL_CAPABLE_PROVIDERS = new Set([
+  'groq',
+  'gemini',
+  'cerebras',
+  'openrouter',
+  'cloudflare',
+  'deepseek',
+  'gemini-web',
+  'chatgpt',
+  'claude',
+  'qwen'
+]);
+
 router.get('/providers', (_req, res) => {
   const metrics = getProviderMetricsSummary();
   const circuits = getAllCircuitStates();
+
+  const physicalProviders = Object.values(PROVIDERS).map((p) => {
+    const meta = PROVIDER_META[p.name] || {};
+    const warmEnabled = isWarmProviderEnabled(p.name);
+    const label = meta.label || p.name;
+    return {
+      name: p.name,
+      label,
+      title: label,
+      transport: warmEnabled ? 'warm-dom' : p.transport || 'dom',
+      available: p.isAvailable(),
+      inFallback: env.fallbackOrder.includes(p.name),
+      supportsImages: p.supportsImages,
+      supportsTools: TOOL_CAPABLE_PROVIDERS.has(p.name),
+      webSearch: Boolean(meta.webSearch),
+      speedTier: meta.speedTier || 'medium',
+      strengths: meta.strengths || '',
+      notes: meta.notes || '',
+      circuit: circuits[p.name] || { status: 'CLOSED', consecutiveFailures: 0, retryAfterSec: 0 },
+      metrics: metrics[p.name] || null
+    };
+  });
+
+  // Expose virtual Agent Roles so Instinct's ProviderHub auto-discovers them with native OpenAI tool calling!
+  const virtualAgentRoles = ['agent-act', 'agent-vision', 'agent-plan', 'agent-research', 'agent-extract']
+    .map((id) => ROLES[id])
+    .filter(Boolean)
+    .map((r) => ({
+      name: `role:${r.id}`,
+      label: r.label,
+      title: r.label,
+      transport: r.id === 'agent-act' || r.id === 'agent-extract' || r.id === 'agent-vision' ? 'api' : 'warm-dom',
+      available: r.order.some((name) => PROVIDERS[name]?.isAvailable()),
+      inFallback: false,
+      supportsImages: r.id === 'agent-vision' || r.id === 'agent-plan',
+      supportsTools: true,
+      webSearch: r.id === 'agent-research',
+      speedTier: r.id === 'agent-act' || r.id === 'agent-extract' ? 'ultra-fast' : 'fast',
+      strengths: r.description,
+      notes: `Auto-routed role: ${r.order.slice(0, 4).join(' → ')}`,
+      circuit: { status: 'CLOSED', consecutiveFailures: 0, retryAfterSec: 0 },
+      metrics: null
+    }));
+
   res.json({
     ok: true,
+    openaiBaseUrl: '/api/v1',
     fallbackOrder: env.fallbackOrder,
-    providers: Object.values(PROVIDERS).map((p) => {
-      const meta = PROVIDER_META[p.name] || {};
-      const warmEnabled = isWarmProviderEnabled(p.name);
-      return {
-        name: p.name,
-        label: meta.label || p.name,
-        transport: warmEnabled ? 'warm-dom' : p.transport || 'dom',
-        available: p.isAvailable(),
-        inFallback: env.fallbackOrder.includes(p.name),
-        supportsImages: p.supportsImages,
-        webSearch: Boolean(meta.webSearch),
-        speedTier: meta.speedTier || 'medium',
-        strengths: meta.strengths || '',
-        notes: meta.notes || '',
-        circuit: circuits[p.name] || { status: 'CLOSED', consecutiveFailures: 0, retryAfterSec: 0 },
-        metrics: metrics[p.name] || null
-      };
-    })
+    providers: [...virtualAgentRoles, ...physicalProviders]
   });
 });
 

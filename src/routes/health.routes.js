@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import os from 'node:os';
 import { Router } from 'express';
 import { env } from '../config/env.js';
@@ -14,12 +15,31 @@ import { getAllWarmTabStatuses } from '../utils/warmTabPool.js';
 
 const router = Router();
 
+function readLinuxPsiFile(filePath) {
+  try {
+    if (process.platform !== 'linux' || !fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const someMatch = raw.match(/^some\s+avg10=([\d.]+)\s+avg60=([\d.]+)/m);
+    const fullMatch = raw.match(/^full\s+avg10=([\d.]+)\s+avg60=([\d.]+)/m);
+    return {
+      someAvg10: someMatch ? Number(someMatch[1]) : 0,
+      someAvg60: someMatch ? Number(someMatch[2]) : 0,
+      fullAvg10: fullMatch ? Number(fullMatch[1]) : 0
+    };
+  } catch {
+    return null;
+  }
+}
+
 function getSystemTelemetry() {
   const totalMem = os.totalmem();
   const freeMem = os.freemem();
   const usedMem = totalMem - freeMem;
   const mem = process.memoryUsage();
   const loads = os.loadavg();
+  const psiCpu = readLinuxPsiFile('/proc/pressure/cpu');
+  const psiIo = readLinuxPsiFile('/proc/pressure/io');
+  const psiMem = readLinuxPsiFile('/proc/pressure/memory');
 
   return {
     cpuCores: os.cpus().length,
@@ -30,7 +50,8 @@ function getSystemTelemetry() {
     ramFreeMb: Math.round(freeMem / (1024 * 1024)),
     ramUsagePct: Number(((usedMem / totalMem) * 100).toFixed(1)),
     rssMb: Math.round(mem.rss / (1024 * 1024)),
-    heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024))
+    heapUsedMb: Math.round(mem.heapUsed / (1024 * 1024)),
+    psi: psiCpu || psiIo || psiMem ? { cpu: psiCpu, io: psiIo, memory: psiMem } : null
   };
 }
 

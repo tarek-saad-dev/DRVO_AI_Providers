@@ -9,6 +9,7 @@ import {
   recordProviderFailure,
   recordProviderSuccess
 } from '../utils/circuitBreaker.js';
+import { normalizePriority } from '../utils/queue.js';
 import { isSessionBoundToWarmTab, isWarmProviderEnabled } from '../utils/warmTabPool.js';
 import { getProvidersRegistry } from './unified.routes.js';
 
@@ -171,6 +172,12 @@ router.post('/chat/completions', async (req, res, next) => {
 
     const sessionId =
       String(req.headers['x-session-id'] || body.session_id || body.user || '').trim() || null;
+    // Server-governed priority (P0 reserved only for callers holding AUTH_CONSOLE_TOKEN; P1-P4 open)
+    const rawPriority = req.headers['x-drvo-priority'] || body.priority || 'P2';
+    const allowCritical =
+      Boolean(env.authConsoleToken) &&
+      String(req.headers['x-auth-token'] || '').trim() === env.authConsoleToken;
+    const priority = normalizePriority(rawPriority, { allowCritical });
     const tools = Array.isArray(body.tools) && body.tools.length > 0 ? body.tools : null;
     const toolChoice = body.tool_choice ?? null;
     const responseFormat = body.response_format ?? null;
@@ -287,6 +294,7 @@ router.post('/chat/completions', async (req, res, next) => {
             headless: env.playwrightHeadless,
             timeoutMs,
             sessionId,
+            priority,
             onChunk
           });
           sessionMode = rawResult.sessionMode || (isContinuation ? 'stateful-continuation' : 'stateless');
@@ -375,6 +383,7 @@ router.post('/chat/completions', async (req, res, next) => {
 
         // Standard JSON OpenAI chat.completion response
         res.setHeader('X-DRVO-Engine-Version', rawResult.engineVersion || 'v3');
+        res.setHeader('X-DRVO-Priority-Applied', `P${priority}`);
         res.setHeader('X-DRVO-Provider', provider.name);
         res.setHeader('X-DRVO-Transport', rawResult.transport || provider.transport || 'dom');
         res.setHeader('X-DRVO-Mode', selection.mode);

@@ -38,8 +38,9 @@ export function createApp() {
   // Core & health endpoints
   app.use('/', healthRoutes);
 
-  // Standard OpenAI-Compatible Inference Gateway (for Instinct & OpenAI SDKs)
+  // Standard OpenAI-Compatible Inference Gateway (mounted at both /v1 and /api/v1 for Instinct ProviderHub compatibility)
   app.use('/v1', openaiRoutes);
+  app.use('/api/v1', openaiRoutes);
 
   // Admin Auth Console API (Real Chrome Warm-Tab Pool & Human Takeover)
   app.use('/api/v1/auth-console', authConsoleRoutes);

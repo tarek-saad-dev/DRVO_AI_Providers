@@ -378,6 +378,7 @@ export async function runWarmTabPrompt(
     submit = true,
     timeoutMs = env.defaultTimeoutMs,
     sessionId = null,
+    priority = 2,
     onChunk = null
   }
 ) {
@@ -528,7 +529,7 @@ export async function runWarmTabPrompt(
 
         submittedAt = Date.now();
         return { earlyReturn: false, isContinuation };
-      });
+      }, { priority });
 
       const { isContinuation } = submitPhaseResult;
       if (submitPhaseResult.earlyReturn) {
@@ -695,13 +696,19 @@ export async function runWarmTabPrompt(
                 setTimeout(() => {
                   if (slot.status === 'IDLE_WARM' && !slot.boundSessionId && !isTakeoverActive()) {
                     slot.queue
-                      .run(async () => {
-                        if (slot.status === 'IDLE_WARM' && !slot.isFreshReady && !isTakeoverActive()) {
-                          await inputSubmitLock.run(async () => {
-                            await resetTabToNewChat(slot, config).catch(() => {});
-                          });
-                        }
-                      })
+                      .run(
+                        async () => {
+                          if (slot.status === 'IDLE_WARM' && !slot.isFreshReady && !isTakeoverActive()) {
+                            await inputSubmitLock.run(
+                              async () => {
+                                await resetTabToNewChat(slot, config).catch(() => {});
+                              },
+                              { priority: 4 }
+                            );
+                          }
+                        },
+                        { priority: 4 }
+                      )
                       .catch(() => {});
                   }
                 }, 120);
@@ -765,5 +772,5 @@ export async function runWarmTabPrompt(
       slot.lastError = err.message;
       throw err;
     }
-  });
+  }, { priority });
 }
