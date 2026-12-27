@@ -1,0 +1,67 @@
+{
+  "timestamp": "2026-12-27T17:53:42.034Z",
+  "passed": 10,
+  "total": 10,
+  "results": [
+    {
+      "name": "1. Provider outage (HTTP 500) -> failover & circuit open",
+      "passed": true,
+      "ms": 61,
+      "detail": "failed over to gemini; groq circuit OPEN after 2 failures"
+    },
+    {
+      "name": "2. Session expiry (HTTP 401) -> immediate circuit trip",
+      "passed": true,
+      "ms": 17,
+      "detail": "immediate OPEN (retryAfter=900s)"
+    },
+    {
+      "name": "3. Network disconnect (ECONNRESET) -> automatic failover",
+      "passed": true,
+      "ms": 6,
+      "detail": "recovered cleanly via gemini"
+    },
+    {
+      "name": "4. Timeout handling -> clean abort & failover",
+      "passed": true,
+      "ms": 10,
+      "detail": "timed-out provider skipped cleanly"
+    },
+    {
+      "name": "5. Browser crash / bot-gate (HTTP 503) -> isolated from gateway",
+      "passed": true,
+      "ms": 30,
+      "detail": "gateway remained 100% healthy after browser crash"
+    },
+    {
+      "name": "6. Auth Console takeover pause/resume & circuit reset recovery",
+      "passed": true,
+      "ms": 15,
+      "detail": "takeover detached CDP and resumed cleanly"
+    },
+    {
+      "name": "7. Malformed/noisy JSON from DOM model -> Shim extraction",
+      "passed": true,
+      "ms": 18,
+      "detail": "extracted clean strict JSON from chatty DOM reply"
+    },
+    {
+      "name": "8. Large prompt (~120KB) -> processed without body limit crash",
+      "passed": true,
+      "ms": 5,
+      "detail": "120KB prompt handled cleanly"
+    },
+    {
+      "name": "9. Mid-flight SSE streaming error -> clean stream termination",
+      "passed": true,
+      "ms": 7,
+      "detail": "SSE emitted partial chunk and terminated cleanly with [DONE]"
+    },
+    {
+      "name": "10. Rapid load memory check (60 requests) -> no runaway leak",
+      "passed": true,
+      "ms": 390,
+      "detail": "heap delta=3.48MB across 60 concurrent requests"
+    }
+  ]
+}

@@ -35,36 +35,36 @@ export const ROLES = {
     order: ['groq', 'cerebras', 'gemini', 'cloudflare', 'openrouter', 'talkai', 'easemate', 'chatgpt', 'deepai']
   },
 
-  // --- Instinct Autonomous Agent Roles ---
+  // --- Instinct Autonomous Agent Roles (Ranked by Live V3 Benchmark Evidence) ---
   'agent-act': {
     id: 'agent-act',
     label: '🤖 Agent Act (خطوات سريعة < 2s)',
-    description: 'قرارات Click/Type السريعة داخل Instinct Agent Loop',
-    order: ['groq', 'cerebras', 'gemini', 'openrouter', 'mistral', 'qwen', 'chatgpt', 'talkai', 'deepai']
+    description: 'قرارات Click/Type السريعة داخل Instinct Agent Loop (100% Tool Calling)',
+    order: ['gemini', 'groq', 'cerebras', 'deepseek', 'gemini-web', 'chatgpt', 'openrouter', 'talkai', 'deepai']
   },
   'agent-vision': {
     id: 'agent-vision',
     label: '👁️ Agent Vision (تحليل الشاشة)',
-    description: 'تحليل Screenshots وتحديد العناصر بدقة بصرية عالية لـ Instinct',
-    order: ['gemini', 'chatgpt', 'qwen', 'claude', 'gemini-web', 'deepseek', 'grepkit', 'talkai', 'easemate']
+    description: 'تحليل Screenshots وتحديد العناصر بدقة بصرية عالية لـ Instinct (100% Vision)',
+    order: ['gemini', 'deepseek', 'gemini-web', 'chatgpt', 'claude', 'qwen', 'grepkit', 'talkai']
   },
   'agent-plan': {
     id: 'agent-plan',
     label: '🧠 Agent Plan (تخطيط واستنتاج عميق)',
-    description: 'تخطيط المهام المعقدة والبرمجة العميقة في Instinct',
-    order: ['claude', 'qwen', 'gemini', 'chatgpt', 'deepseek', 'mistral', 'grok', 'gemini-web', 'openrouter', 'lumo']
+    description: 'تخطيط المهام المعقدة والبرمجة العميقة وحفظ السياق في Instinct',
+    order: ['deepseek', 'gemini', 'gemini-web', 'chatgpt', 'claude', 'qwen', 'groq', 'lumo', 'openrouter']
   },
   'agent-research': {
     id: 'agent-research',
     label: '🔎 Agent Research (بحث ويب حي)',
     description: 'جمع معلومات حديثة من الويب دون استهلاك متصفح Instinct',
-    order: ['brave', 'grok', 'iask', 'chatgpt', 'gemini', 'lumo', 'openrouter']
+    order: ['brave', 'gemini-web', 'chatgpt', 'iask', 'grok', 'gemini', 'lumo']
   },
   'agent-extract': {
     id: 'agent-extract',
     label: '📦 Agent Extract (HTML/JSON نظيف)',
-    description: 'استخراج البيانات وتحويل النصوص و HTML إلى JSON منظم بسرعة',
-    order: ['groq', 'cerebras', 'gemini', 'openrouter', 'cloudflare', 'lumo', 'qwen', 'mistral']
+    description: 'استخراج البيانات وتحويل النصوص و HTML إلى JSON منظم بسرعة (100% JSON)',
+    order: ['groq', 'gemini', 'cerebras', 'deepseek', 'deepai', 'gemini-web', 'cloudflare', 'lumo', 'qwen']
   }
 };
 
