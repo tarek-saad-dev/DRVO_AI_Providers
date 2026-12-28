@@ -153,10 +153,12 @@ export async function runOpenAiCompatiblePrompt({
   stream = false,
   onChunk = null,
   supportsImages = false,
+  visionModel = null,
   timeoutMs = 45000,
   extraHeaders = {},
   autoDiscoverModelOn404 = false,
-  fallbackModelsOn429 = []
+  fallbackModelsOn429 = [],
+  visionFallbackModelsOn429 = []
 }) {
   if (!apiKey) {
     const err = new Error(`Provider "${providerName}" is not configured (missing API key in .env).`);
@@ -228,18 +230,33 @@ export async function runOpenAiCompatiblePrompt({
       return { response, data, targetModel, streamed: false };
     };
 
-    let { response, data, targetModel, streamed } = await sendRequest(model);
+    const requestHasImages =
+      Boolean(image) ||
+      finalMessages.some(
+        (m) => Array.isArray(m?.content) && m.content.some((p) => p?.type === 'image_url')
+      );
+    const primaryModel = requestHasImages && visionModel ? visionModel : model;
+    const activeFallbacks =
+      requestHasImages && visionFallbackModelsOn429.length > 0
+        ? visionFallbackModelsOn429
+        : fallbackModelsOn429;
 
-    if (response.status === 404 && autoDiscoverModelOn404) {
+    let { response, data, targetModel, streamed } = await sendRequest(primaryModel);
+
+    if (response.status === 404 && autoDiscoverModelOn404 && !requestHasImages) {
       const discovered = await discoverFirstChatModel(baseUrl, apiKey, extraHeaders);
-      if (discovered && discovered !== model) {
+      if (discovered && discovered !== primaryModel) {
         ({ response, data, targetModel, streamed } = await sendRequest(discovered));
       }
     }
 
-    // Smart 429 model rotation (e.g., Groq free-tier per-model TPM/OTPM limit)
-    if (response.status === 429 && Array.isArray(fallbackModelsOn429) && fallbackModelsOn429.length > 0) {
-      for (const altModel of fallbackModelsOn429) {
+    // Smart 429/404/503 model rotation (e.g., Gemini 2.5 Flash -> 2.5 Flash Lite -> 2.0 Flash, Groq Llama-4 Scout -> Maverick)
+    if (
+      (response.status === 429 || response.status === 404 || response.status === 503) &&
+      Array.isArray(activeFallbacks) &&
+      activeFallbacks.length > 0
+    ) {
+      for (const altModel of activeFallbacks) {
         if (!altModel || altModel === targetModel) continue;
         const retry = await sendRequest(altModel);
         if (retry.response.ok) {

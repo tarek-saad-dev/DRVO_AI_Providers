@@ -10,7 +10,7 @@ export function buildApiProviders() {
     groq: {
       name: 'groq',
       transport: 'api',
-      supportsImages: false,
+      supportsImages: true,
       isAvailable: () => Boolean(env.groqApiKey),
       run: (payload) =>
         runOpenAiCompatiblePrompt({
@@ -19,9 +19,11 @@ export function buildApiProviders() {
           apiKey: env.groqApiKey,
           ...payload,
           model: payload.model || env.groqModel,
-          supportsImages: false,
+          visionModel: 'meta-llama/llama-4-scout-17b-16e-instruct',
+          supportsImages: true,
           autoDiscoverModelOn404: true,
-          fallbackModelsOn429: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant']
+          fallbackModelsOn429: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant'],
+          visionFallbackModelsOn429: ['meta-llama/llama-4-maverick-17b-128e-instruct']
         })
     },
     cerebras: {
@@ -53,13 +55,13 @@ export function buildApiProviders() {
           ...payload,
           model: payload.model || env.geminiModel,
           supportsImages: true,
-          fallbackModelsOn429: ['gemini-2.5-flash-lite', 'gemini-2.0-flash']
+          fallbackModelsOn429: ['gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']
         })
     },
     openrouter: {
       name: 'openrouter',
       transport: 'api',
-      supportsImages: false,
+      supportsImages: true,
       isAvailable: () => Boolean(env.openrouterApiKey),
       run: (payload) =>
         runOpenAiCompatiblePrompt({
@@ -68,7 +70,10 @@ export function buildApiProviders() {
           apiKey: env.openrouterApiKey,
           ...payload,
           model: payload.model || env.openrouterModel,
-          supportsImages: false,
+          visionModel: 'google/gemini-2.0-flash-exp:free',
+          supportsImages: true,
+          fallbackModelsOn429: ['meta-llama/llama-3.3-70b-instruct:free', 'qwen/qwen3-32b:free'],
+          visionFallbackModelsOn429: ['meta-llama/llama-4-scout:free', 'qwen/qwen2.5-vl-72b-instruct:free'],
           extraHeaders: {
             'HTTP-Referer': 'https://ai-providers.drvotech.com',
             'X-Title': 'DRVO_AI_Providers'

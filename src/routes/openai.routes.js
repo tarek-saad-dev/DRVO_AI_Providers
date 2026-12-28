@@ -155,6 +155,21 @@ function approxTokens(text) {
   return Math.max(1, Math.ceil(String(text || '').length / 4));
 }
 
+function stripImagesFromMessages(messages) {
+  return messages.map((m) => {
+    if (!m || !Array.isArray(m.content)) return m;
+    if (!m.content.some((p) => p?.type === 'image_url')) return m;
+    const kept = m.content.filter((p) => p?.type !== 'image_url');
+    return {
+      ...m,
+      content:
+        kept.length > 0
+          ? kept
+          : [{ type: 'text', text: '[Image omitted: vision providers temporarily rate-limited; use DOM/text context.]' }]
+    };
+  });
+}
+
 /**
  * POST /v1/chat/completions
  * Production OpenAI-compatible Inference Gateway for Instinct & OpenAI SDKs.
@@ -267,8 +282,18 @@ router.post('/chat/completions', async (req, res, next) => {
     const completionId = `chatcmpl-${crypto.randomBytes(8).toString('hex')}`;
     const created = Math.floor(Date.now() / 1000);
     const attempts = [];
+    let activeMessages = messages;
+    let degradedMode = '';
 
-    for (const provider of healthyCandidates) {
+    // Build candidate list; if all vision providers fail on a non-direct request,
+    // gracefully degrade once by stripping images and trying healthy text-only API providers!
+    const triedNames = new Set();
+    const runQueue = [...healthyCandidates];
+    let didDegradeToText = false;
+
+    for (let idx = 0; idx < runQueue.length; idx++) {
+      const provider = runQueue[idx];
+      triedNames.add(provider.name);
       const started = Date.now();
       const isApi = provider.transport === 'api';
       const canStreamLive =
@@ -311,9 +336,9 @@ router.post('/chat/completions', async (req, res, next) => {
 
         if (isApi) {
           rawResult = await provider.run({
-            messages,
+            messages: activeMessages,
             message: fullDomCompiled.prompt,
-            image: fullDomCompiled.image,
+            image: degradedMode ? null : fullDomCompiled.image,
             model: selection.modelOverride,
             tools,
             toolChoice,
@@ -329,7 +354,7 @@ router.post('/chat/completions', async (req, res, next) => {
           const isContinuation = Boolean(sessionId && isSessionBoundToWarmTab(provider.name, sessionId));
           const compiled = isContinuation
             ? await compileMessagesForDom({
-                messages,
+                messages: activeMessages,
                 tools,
                 toolChoice,
                 responseFormat,
@@ -339,7 +364,7 @@ router.post('/chat/completions', async (req, res, next) => {
 
           rawResult = await provider.run({
             message: compiled.prompt,
-            image: compiled.image,
+            image: degradedMode ? null : compiled.image,
             submit: true,
             headless: env.playwrightHeadless,
             timeoutMs,
@@ -565,6 +590,34 @@ router.post('/chat/completions', async (req, res, next) => {
           res.write('data: [DONE]\n\n');
           return res.end();
         }
+      }
+
+      // If we just exhausted all vision candidates on a non-direct request with images,
+      // gracefully degrade to text-only and append healthy fast text+tools providers!
+      if (idx === runQueue.length - 1 && !didDegradeToText && hasImage && selection.mode !== 'direct') {
+        didDegradeToText = true;
+        activeMessages = stripImagesFromMessages(messages);
+        degradedMode = 'vision-to-text';
+        const textSelection = resolveTargetSelection(body.model, activeMessages, false);
+        const textReqs = inspectRequestRequirements({
+          messages: activeMessages,
+          tools,
+          toolChoice,
+          responseFormat,
+          stream,
+          hasImage: false
+        });
+        const { compatible: textCompat } = filterCompatibleProviders(textSelection.candidates, textReqs, {
+          isDirect: false
+        });
+        const extraProviders = textCompat.filter(
+          (p) => !triedNames.has(p.name) && canAttemptProvider(p.name).allowed
+        );
+        // Also allow Groq/Cerebras text models even if they were tried in vision mode and failed on vision!
+        const retryTextApi = textCompat.filter(
+          (p) => p.transport === 'api' && p.name !== 'gemini' && !extraProviders.includes(p)
+        );
+        runQueue.push(...extraProviders, ...retryTextApi);
       }
     }
 
