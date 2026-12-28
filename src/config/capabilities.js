@@ -20,6 +20,8 @@ export const PROVIDER_CAPABILITIES = {
     streaming: true,
     maxTools: 128,
     maxContextChars: 400_000,
+    baseLatencyMs: 1100,
+    costTier: 'free_api',
     tier: 'fast',
     verifiedAt: VERIFIED_DATE
   },
@@ -34,6 +36,8 @@ export const PROVIDER_CAPABILITIES = {
     streaming: true,
     maxTools: 24, // Free-tier TPM/request-size ceiling; >24 Instinct tools risk 413/429
     maxContextChars: 36_000,
+    baseLatencyMs: 650,
+    costTier: 'free_api',
     tier: 'fast',
     verifiedAt: VERIFIED_DATE
   },
@@ -48,6 +52,8 @@ export const PROVIDER_CAPABILITIES = {
     streaming: true,
     maxTools: 24,
     maxContextChars: 32_000,
+    baseLatencyMs: 550,
+    costTier: 'free_api',
     tier: 'fast',
     verifiedAt: VERIFIED_DATE
   },
@@ -62,6 +68,8 @@ export const PROVIDER_CAPABILITIES = {
     streaming: true,
     maxTools: 64,
     maxContextChars: 120_000,
+    baseLatencyMs: 1800,
+    costTier: 'free_api',
     tier: 'fast',
     verifiedAt: VERIFIED_DATE
   },
@@ -106,6 +114,8 @@ export const PROVIDER_CAPABILITIES = {
     streaming: true,
     maxTools: 16,
     maxContextChars: 48_000,
+    baseLatencyMs: 11500,
+    costTier: 'warm_dom',
     tier: 'deep',
     verifiedAt: VERIFIED_DATE
   },
