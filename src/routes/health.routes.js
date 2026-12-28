@@ -1,11 +1,13 @@
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import { Router } from 'express';
+import { getCapabilitySnapshot } from '../config/capabilities.js';
 import { env } from '../config/env.js';
 import { isDeepSeekSessionConfigured } from '../providers/deepseek/deepseek.service.js';
 import { isQwenSessionConfigured } from '../providers/qwen/qwen.service.js';
 import { globalBrowserQueue } from '../utils/browserQueue.js';
-import { getAllCircuitStates } from '../utils/circuitBreaker.js';
+import { getAllCircuitStates, getAllQuotaStates } from '../utils/circuitBreaker.js';
 import {
   isRealChromeConfigured,
   isRealChromeConnected,
@@ -14,6 +16,17 @@ import {
 import { getAllWarmTabStatuses } from '../utils/warmTabPool.js';
 
 const router = Router();
+
+const RUNNING_SHA = (() => {
+  if (process.env.GIT_SHA) return process.env.GIT_SHA.trim();
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString('utf8')
+      .trim();
+  } catch {
+    return 'unknown';
+  }
+})();
 
 function readLinuxPsiFile(filePath) {
   try {
@@ -87,7 +100,8 @@ router.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: 'DRVO_AI_Providers',
-    engineVersion: 'v3',
+    engineVersion: 'v3.5',
+    runningSha: RUNNING_SHA,
     uptimeSeconds: Math.round(process.uptime()),
     system: getSystemTelemetry(),
     sessions: {
@@ -111,7 +125,23 @@ router.get('/health', (_req, res) => {
       needsAuthCount,
       challengeCount
     },
+    quotas: getAllQuotaStates(),
+    capabilitiesSummary: {
+      lastDiscoveryAt: getCapabilitySnapshot().lastDiscoveryAt,
+      deprecatedModelsCount: Object.keys(getCapabilitySnapshot().deprecatedModels).length,
+      discoveredModelsCount: getCapabilitySnapshot().discoveredModelsCount
+    },
     queue: globalBrowserQueue.stats()
+  });
+});
+
+router.get('/api/v1/capabilities', (_req, res) => {
+  res.json({
+    ok: true,
+    runningSha: RUNNING_SHA,
+    ...getCapabilitySnapshot(),
+    quotas: getAllQuotaStates(),
+    circuits: getAllCircuitStates()
   });
 });
 

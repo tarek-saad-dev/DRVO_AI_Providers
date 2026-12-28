@@ -1,16 +1,20 @@
 import { env } from '../../config/env.js';
+import { PROVIDER_CAPABILITIES } from '../../config/capabilities.js';
 import { runOpenAiCompatiblePrompt } from './openaiCompatible.service.js';
 
 /**
  * Registry of zero-browser, ultra-fast Free-Tier OpenAI-compatible API providers.
- * Each provider automatically becomes available as soon as its API key is set in .env.
+ * Reads live-verified model IDs & fallback lists dynamically from PROVIDER_CAPABILITIES
+ * so runtime discovery & deprecation checks immediately take effect without restart.
  */
 export function buildApiProviders() {
   return {
     groq: {
       name: 'groq',
       transport: 'api',
-      supportsImages: true,
+      get supportsImages() {
+        return Boolean(PROVIDER_CAPABILITIES.groq.imageInput);
+      },
       isAvailable: () => Boolean(env.groqApiKey),
       run: (payload) =>
         runOpenAiCompatiblePrompt({
@@ -18,12 +22,10 @@ export function buildApiProviders() {
           baseUrl: 'https://api.groq.com/openai/v1/chat/completions',
           apiKey: env.groqApiKey,
           ...payload,
-          model: payload.model || env.groqModel,
-          visionModel: 'meta-llama/llama-4-scout-17b-16e-instruct',
-          supportsImages: true,
-          autoDiscoverModelOn404: true,
-          fallbackModelsOn429: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant'],
-          visionFallbackModelsOn429: ['meta-llama/llama-4-maverick-17b-128e-instruct']
+          model: payload.model || PROVIDER_CAPABILITIES.groq.model || env.groqModel,
+          supportsImages: Boolean(PROVIDER_CAPABILITIES.groq.imageInput),
+          autoDiscoverModelOn404: false, // Never silently swap a requested/deprecated model behind routing's back
+          fallbackModelsOn429: PROVIDER_CAPABILITIES.groq.fallbackModels || ['openai/gpt-oss-120b', 'openai/gpt-oss-20b']
         })
     },
     cerebras: {
@@ -37,9 +39,9 @@ export function buildApiProviders() {
           baseUrl: 'https://api.cerebras.ai/v1/chat/completions',
           apiKey: env.cerebrasApiKey,
           ...payload,
-          model: payload.model || env.cerebrasModel,
+          model: payload.model || PROVIDER_CAPABILITIES.cerebras.model || env.cerebrasModel,
           supportsImages: false,
-          autoDiscoverModelOn404: true
+          autoDiscoverModelOn404: false
         })
     },
     gemini: {
@@ -53,15 +55,18 @@ export function buildApiProviders() {
           baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
           apiKey: env.geminiApiKey,
           ...payload,
-          model: payload.model || env.geminiModel,
+          model: payload.model || env.geminiModel || PROVIDER_CAPABILITIES.gemini.model,
           supportsImages: true,
-          fallbackModelsOn429: ['gemini-2.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.0-flash-lite']
+          fallbackModelsOn429: PROVIDER_CAPABILITIES.gemini.fallbackModels || ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
+          visionFallbackModelsOn429: PROVIDER_CAPABILITIES.gemini.fallbackModels || ['gemini-3.5-flash-lite', 'gemini-3.8-flash']
         })
     },
     openrouter: {
       name: 'openrouter',
       transport: 'api',
-      supportsImages: true,
+      get supportsImages() {
+        return Boolean(PROVIDER_CAPABILITIES.openrouter.imageInput);
+      },
       isAvailable: () => Boolean(env.openrouterApiKey),
       run: (payload) =>
         runOpenAiCompatiblePrompt({
@@ -69,11 +74,16 @@ export function buildApiProviders() {
           baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
           apiKey: env.openrouterApiKey,
           ...payload,
-          model: payload.model || env.openrouterModel,
-          visionModel: 'google/gemini-2.0-flash-exp:free',
-          supportsImages: true,
-          fallbackModelsOn429: ['meta-llama/llama-3.3-70b-instruct:free', 'qwen/qwen3-32b:free'],
-          visionFallbackModelsOn429: ['meta-llama/llama-4-scout:free', 'qwen/qwen2.5-vl-72b-instruct:free'],
+          model: payload.model || env.openrouterModel || PROVIDER_CAPABILITIES.openrouter.model,
+          visionModel: PROVIDER_CAPABILITIES.openrouter.visionModel || 'nvidia/nemotron-3.5-super-vl:free',
+          supportsImages: Boolean(PROVIDER_CAPABILITIES.openrouter.imageInput),
+          fallbackModelsOn429: PROVIDER_CAPABILITIES.openrouter.fallbackModels || ['openrouter/free'],
+          visionFallbackModelsOn429: PROVIDER_CAPABILITIES.openrouter.visionFallbackModels || [
+            'nvidia/nemotron-3.5-super-vl:free',
+            'openrouter/free',
+            'google/gemma-4-31b-it:free',
+            'google/gemma-4-26b-a4b-it:free'
+          ],
           extraHeaders: {
             'HTTP-Referer': 'https://ai-providers.drvotech.com',
             'X-Title': 'DRVO_AI_Providers'

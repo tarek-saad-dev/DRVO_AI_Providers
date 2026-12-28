@@ -3,7 +3,8 @@ import { Router } from 'express';
 import { env } from '../config/env.js';
 import {
   filterCompatibleProviders,
-  inspectRequestRequirements
+  inspectRequestRequirements,
+  refreshDynamicCapabilities
 } from '../config/capabilities.js';
 import { detectSmartRole, ROLES } from '../config/roles.js';
 import { recordProviderMetric } from '../services/metrics.service.js';
@@ -210,6 +211,25 @@ router.post('/chat/completions', async (req, res, next) => {
     const temperature = typeof body.temperature === 'number' ? body.temperature : undefined;
     const maxTokens = Number(body.max_tokens || body.max_completion_tokens) || 4096;
     const timeoutMs = Number(body.timeout_ms || body.timeoutMs) || env.defaultTimeoutMs;
+    const deadlineAt = Date.now() + timeoutMs;
+
+    // Unified Retry Budget & Vision Policy headers
+    const rawVisionPolicy = String(
+      req.headers['x-drvo-vision-policy'] || body.vision_policy || ''
+    )
+      .trim()
+      .toLowerCase();
+    const allowPaid =
+      String(req.headers['x-drvo-allow-paid'] || body.allow_paid || '').toLowerCase() === 'true';
+    const requestedMaxAttempts = Number(
+      req.headers['x-drvo-max-attempts'] || body.max_attempts || 4
+    );
+    const maxAttempts = Number.isFinite(requestedMaxAttempts)
+      ? Math.max(1, Math.min(6, Math.round(requestedMaxAttempts)))
+      : 4;
+
+    // Trigger non-blocking TTL-cached dynamic catalog refresh
+    void refreshDynamicCapabilities().catch(() => {});
 
     // Pre-compile full DOM prompt once to check for attached images & token estimates
     const fullDomCompiled = await compileMessagesForDom({
@@ -219,23 +239,27 @@ router.post('/chat/completions', async (req, res, next) => {
       responseFormat,
       incrementalOnly: false
     });
-    const hasImage = Boolean(fullDomCompiled.image);
+    const hasRawImage = Boolean(fullDomCompiled.image);
+    const hasImage = rawVisionPolicy === 'none' ? false : hasRawImage;
 
     const selection = resolveTargetSelection(body.model, messages, hasImage);
 
     // Capability-Based Routing: inspect request requirements and filter out
-    // incompatible providers BEFORE dispatching any request!
+    // incompatible, deprecated, or over-budget providers BEFORE dispatching!
     const requestRequirements = inspectRequestRequirements({
       messages,
       tools,
       toolChoice,
       responseFormat,
       stream,
-      hasImage
+      hasImage,
+      visionPolicy: rawVisionPolicy || null,
+      allowPaid
     });
     const { compatible: compatibleCandidates, skipped: skippedIncompatible } =
       filterCompatibleProviders(selection.candidates, requestRequirements, {
-        isDirect: selection.mode === 'direct'
+        isDirect: selection.mode === 'direct',
+        modelOverride: selection.modelOverride
       });
 
     // Filter out circuit-open / rate-limited / auth-blocked providers
@@ -265,14 +289,23 @@ router.post('/chat/completions', async (req, res, next) => {
     }
 
     if (healthyCandidates.length === 0) {
-      return res.status(skippedIncompatible.length > 0 ? 422 : 503).json({
+      const visionRequired = requestRequirements.visionPolicy === 'required';
+      const status = visionRequired ? 503 : skippedIncompatible.length > 0 ? 422 : 503;
+      const code = visionRequired
+        ? 'vision_unavailable'
+        : skippedIncompatible.length > 0
+          ? 'no_compatible_providers'
+          : 'no_providers_available';
+      return res.status(status).json({
         error: {
-          message:
-            skippedIncompatible.length > 0
+          message: visionRequired
+            ? 'No compatible vision provider is currently available for this VISION_REQUIRED request.'
+            : skippedIncompatible.length > 0
               ? 'No compatible AI provider matches the request requirements (e.g., images, tool count, or payload size).'
               : 'No AI providers are currently available for this request.',
-          type: skippedIncompatible.length > 0 ? 'invalid_request_error' : 'server_error',
-          code: skippedIncompatible.length > 0 ? 'no_compatible_providers' : 'no_providers_available',
+          type: status === 422 ? 'invalid_request_error' : 'server_error',
+          code,
+          waitingState: visionRequired ? 'WAITING_VISION' : 'WAITING_PROVIDER',
           requirements: requestRequirements,
           skippedIncompatible
         }
@@ -282,19 +315,22 @@ router.post('/chat/completions', async (req, res, next) => {
     const completionId = `chatcmpl-${crypto.randomBytes(8).toString('hex')}`;
     const created = Math.floor(Date.now() / 1000);
     const attempts = [];
-    let activeMessages = messages;
+    let activeMessages = rawVisionPolicy === 'none' && hasRawImage ? stripImagesFromMessages(messages) : messages;
     let degradedMode = '';
 
-    // Build candidate list; if all vision providers fail on a non-direct request,
-    // gracefully degrade once by stripping images and trying healthy text-only API providers!
+    // Build candidate queue bounded by unified retry budget (`maxAttempts`) and total `deadlineAt`.
+    // Only VISION_OPTIONAL may gracefully degrade to text-only; VISION_REQUIRED NEVER degrades!
     const triedNames = new Set();
     const runQueue = [...healthyCandidates];
     let didDegradeToText = false;
 
     for (let idx = 0; idx < runQueue.length; idx++) {
+      if (attempts.length >= maxAttempts) break;
+      if (Date.now() >= deadlineAt - 1500) break;
       const provider = runQueue[idx];
       triedNames.add(provider.name);
       const started = Date.now();
+      const remainingTimeoutMs = Math.max(2500, deadlineAt - Date.now());
       const isApi = provider.transport === 'api';
       const canStreamLive =
         stream &&
@@ -347,7 +383,9 @@ router.post('/chat/completions', async (req, res, next) => {
             maxTokens,
             stream: canStreamLive,
             onChunk,
-            timeoutMs
+            timeoutMs: remainingTimeoutMs,
+            deadlineAt,
+            maxModelRetries: Math.max(1, Math.min(2, maxAttempts - attempts.length))
           });
         } else {
           // Check if this warm tab already holds the active session conversation!
@@ -447,6 +485,9 @@ router.post('/chat/completions', async (req, res, next) => {
               'X-DRVO-Transport-Success': 'true',
               'X-DRVO-Protocol-Status': protocolStatus,
               'X-DRVO-Attempts': String(totalAttemptsCount),
+              'X-DRVO-Retry-Budget': `${totalAttemptsCount}/${maxAttempts}`,
+              'X-DRVO-Vision-Policy': requestRequirements.visionPolicy,
+              ...(degradedMode ? { 'X-DRVO-Degraded': degradedMode } : {}),
               ...(rawResult.timing?.queueWaitMs != null
                 ? { 'X-DRVO-Queue-Wait-Ms': String(rawResult.timing.queueWaitMs) }
                 : {}),
@@ -500,6 +541,9 @@ router.post('/chat/completions', async (req, res, next) => {
         res.setHeader('X-DRVO-Transport-Success', 'true');
         res.setHeader('X-DRVO-Protocol-Status', protocolStatus);
         res.setHeader('X-DRVO-Attempts', String(totalAttemptsCount));
+        res.setHeader('X-DRVO-Retry-Budget', `${totalAttemptsCount}/${maxAttempts}`);
+        res.setHeader('X-DRVO-Vision-Policy', requestRequirements.visionPolicy);
+        if (degradedMode) res.setHeader('X-DRVO-Degraded', degradedMode);
         if (fallbackReason) res.setHeader('X-DRVO-Fallback-Reason', fallbackReason);
         if (rawResult.timing?.queueWaitMs != null) {
           res.setHeader('X-DRVO-Queue-Wait-Ms', String(rawResult.timing.queueWaitMs));
@@ -575,6 +619,8 @@ router.post('/chat/completions', async (req, res, next) => {
           ok: false,
           statusCode: err.statusCode || 500,
           errorCategory,
+          retryAfterSec: err.retryAfterMs ? Math.ceil(err.retryAfterMs / 1000) : null,
+          durationMs: Date.now() - started,
           error: err.message
         });
 
@@ -592,9 +638,18 @@ router.post('/chat/completions', async (req, res, next) => {
         }
       }
 
-      // If we just exhausted all vision candidates on a non-direct request with images,
-      // gracefully degrade to text-only and append healthy fast text+tools providers!
-      if (idx === runQueue.length - 1 && !didDegradeToText && hasImage && selection.mode !== 'direct') {
+      // If we exhausted all vision candidates on a non-direct VISION_OPTIONAL request,
+      // gracefully degrade to text-only within the remaining retry budget & deadline.
+      // NEVER degrade VISION_REQUIRED requests — preserve visual correctness!
+      if (
+        idx === runQueue.length - 1 &&
+        !didDegradeToText &&
+        hasImage &&
+        requestRequirements.visionPolicy === 'optional' &&
+        selection.mode !== 'direct' &&
+        attempts.length < maxAttempts &&
+        Date.now() < deadlineAt - 2000
+      ) {
         didDegradeToText = true;
         activeMessages = stripImagesFromMessages(messages);
         degradedMode = 'vision-to-text';
@@ -605,7 +660,9 @@ router.post('/chat/completions', async (req, res, next) => {
           toolChoice,
           responseFormat,
           stream,
-          hasImage: false
+          hasImage: false,
+          visionPolicy: 'none',
+          allowPaid
         });
         const { compatible: textCompat } = filterCompatibleProviders(textSelection.candidates, textReqs, {
           isDirect: false
@@ -613,7 +670,6 @@ router.post('/chat/completions', async (req, res, next) => {
         const extraProviders = textCompat.filter(
           (p) => !triedNames.has(p.name) && canAttemptProvider(p.name).allowed
         );
-        // Also allow Groq/Cerebras text models even if they were tried in vision mode and failed on vision!
         const retryTextApi = textCompat.filter(
           (p) => p.transport === 'api' && p.name !== 'gemini' && !extraProviders.includes(p)
         );
@@ -621,11 +677,39 @@ router.post('/chat/completions', async (req, res, next) => {
       }
     }
 
-    return res.status(503).json({
+    const anyRateLimited = attempts.some((a) => a.errorCategory === 'rate_limit' || a.statusCode === 429);
+    const minRetryAfterSec = attempts
+      .map((a) => a.retryAfterSec)
+      .filter((n) => typeof n === 'number' && n > 0)
+      .sort((a, b) => a - b)[0] || (anyRateLimited ? 60 : null);
+    const visionRequired = requestRequirements.visionPolicy === 'required';
+    const waitingState = visionRequired
+      ? 'WAITING_VISION'
+      : anyRateLimited
+        ? 'WAITING_QUOTA'
+        : 'WAITING_PROVIDER';
+    const errorCode = visionRequired
+      ? 'vision_quota_exhausted'
+      : anyRateLimited
+        ? 'quota_exhausted'
+        : 'all_providers_failed';
+
+    if (minRetryAfterSec) {
+      res.setHeader('Retry-After', String(minRetryAfterSec));
+    }
+    res.setHeader('X-DRVO-Retry-Budget', `${attempts.length}/${maxAttempts}`);
+    res.setHeader('X-DRVO-Waiting-State', waitingState);
+
+    return res.status(anyRateLimited && !visionRequired ? 429 : 503).json({
       error: {
-        message: 'All candidate AI providers failed to complete this request.',
+        message: visionRequired
+          ? 'All compatible vision providers failed or hit quota limits for this VISION_REQUIRED request.'
+          : 'All candidate AI providers failed to complete this request.',
         type: 'server_error',
-        code: 'all_providers_failed',
+        code: errorCode,
+        waitingState,
+        retryAfterSec: minRetryAfterSec,
+        retryBudget: { used: attempts.length, max: maxAttempts },
         requirements: requestRequirements,
         skippedIncompatible,
         attempts
