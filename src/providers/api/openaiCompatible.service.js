@@ -1,11 +1,20 @@
 import fs from 'node:fs';
 import {
+  isModelDeprecated,
+  markModelDeprecated,
+  recordModelVerification
+} from '../../config/capabilities.js';
+import {
   extractUpstreamError,
   normalizeMessagesForProvider,
   normalizeToolsForProvider
 } from '../../services/requestNormalizer.js';
 import { thoughtSignatureStore } from '../../services/thoughtSignatureStore.js';
-import { classifyError } from '../../utils/circuitBreaker.js';
+import {
+  classifyError,
+  parseDurationHeaderMs,
+  recordQuotaHeaders
+} from '../../utils/circuitBreaker.js';
 
 async function discoverFirstChatModel(baseUrl, apiKey, extraHeaders = {}) {
   try {
@@ -158,7 +167,9 @@ export async function runOpenAiCompatiblePrompt({
   extraHeaders = {},
   autoDiscoverModelOn404 = false,
   fallbackModelsOn429 = [],
-  visionFallbackModelsOn429 = []
+  visionFallbackModelsOn429 = [],
+  deadlineAt = null,
+  maxModelRetries = 2
 }) {
   if (!apiKey) {
     const err = new Error(`Provider "${providerName}" is not configured (missing API key in .env).`);
@@ -189,7 +200,10 @@ export async function runOpenAiCompatiblePrompt({
   const shouldStream = Boolean(stream && typeof onChunk === 'function');
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const effectiveTimeoutMs = deadlineAt
+    ? Math.max(2500, Math.min(timeoutMs, deadlineAt - Date.now()))
+    : timeoutMs;
+  const timer = setTimeout(() => controller.abort(), effectiveTimeoutMs);
   const startedAt = Date.now();
 
   try {
@@ -235,30 +249,53 @@ export async function runOpenAiCompatiblePrompt({
       finalMessages.some(
         (m) => Array.isArray(m?.content) && m.content.some((p) => p?.type === 'image_url')
       );
-    const primaryModel = requestHasImages && visionModel ? visionModel : model;
-    const activeFallbacks =
+    const rawPrimary = requestHasImages && visionModel ? visionModel : model;
+    const rawFallbacks =
       requestHasImages && visionFallbackModelsOn429.length > 0
         ? visionFallbackModelsOn429
         : fallbackModelsOn429;
+    // Skip any models already known to be deprecated unless explicitly forced with no alternative
+    const activeFallbacks = (rawFallbacks || []).filter((id) => id && !isModelDeprecated(id));
+    const primaryModel =
+      isModelDeprecated(rawPrimary) && activeFallbacks.length > 0 ? activeFallbacks[0] : rawPrimary;
+
+    const handleDeprecationIf404 = (respStatus, errData, triedModel) => {
+      if (respStatus !== 404) return;
+      const errText = extractUpstreamError(errData, respStatus, providerName);
+      if (/no longer available|decommissioned|not found|deprecated/i.test(errText)) {
+        const repMatch = /models\/([a-z0-9._:-]+)/i.exec(errText);
+        markModelDeprecated(providerName, triedModel, repMatch?.[1] || null, errText.slice(0, 120));
+      }
+    };
 
     let { response, data, targetModel, streamed } = await sendRequest(primaryModel);
+    recordQuotaHeaders(providerName, response.headers, { tokensUsed: data?.usage?.total_tokens || 0 });
+    handleDeprecationIf404(response.status, data, targetModel);
 
     if (response.status === 404 && autoDiscoverModelOn404 && !requestHasImages) {
       const discovered = await discoverFirstChatModel(baseUrl, apiKey, extraHeaders);
-      if (discovered && discovered !== primaryModel) {
+      if (discovered && discovered !== primaryModel && !isModelDeprecated(discovered)) {
         ({ response, data, targetModel, streamed } = await sendRequest(discovered));
+        recordQuotaHeaders(providerName, response.headers, { tokensUsed: data?.usage?.total_tokens || 0 });
       }
     }
 
-    // Smart 429/404/503 model rotation (e.g., Gemini 2.5 Flash -> 2.5 Flash Lite -> 2.0 Flash, Groq Llama-4 Scout -> Maverick)
+    // Bounded model rotation within the same provider (honors maxModelRetries & total deadline)
     if (
       (response.status === 429 || response.status === 404 || response.status === 503) &&
-      Array.isArray(activeFallbacks) &&
       activeFallbacks.length > 0
     ) {
+      let rotations = 0;
       for (const altModel of activeFallbacks) {
-        if (!altModel || altModel === targetModel) continue;
+        if (!altModel || altModel === targetModel || isModelDeprecated(altModel)) continue;
+        if (rotations >= maxModelRetries) break;
+        if (deadlineAt && Date.now() >= deadlineAt - 2000) break;
+        rotations += 1;
         const retry = await sendRequest(altModel);
+        recordQuotaHeaders(providerName, retry.response.headers, {
+          tokensUsed: retry.data?.usage?.total_tokens || 0
+        });
+        handleDeprecationIf404(retry.response.status, retry.data, altModel);
         if (retry.response.ok) {
           ({ response, data, targetModel, streamed } = retry);
           break;
@@ -271,13 +308,21 @@ export async function runOpenAiCompatiblePrompt({
       const err = new Error(msg);
       err.statusCode = response.status >= 400 && response.status < 600 ? response.status : 502;
       err.errorCategory = classifyError(msg, err.statusCode);
-      const retryAfterHeader = response.headers.get('retry-after');
-      if (retryAfterHeader) {
-        const sec = Number(retryAfterHeader);
-        if (Number.isFinite(sec) && sec > 0) err.retryAfterMs = sec * 1000;
+      const retryMs = parseDurationHeaderMs(response.headers.get('retry-after'));
+      if (retryMs && retryMs > 0) {
+        err.retryAfterMs = retryMs;
       }
       throw err;
     }
+
+    recordModelVerification(providerName, targetModel, {
+      text: true,
+      ...(requestHasImages ? { imageInput: true } : {}),
+      ...(Array.isArray(normalizedTools) && normalizedTools.length > 0 ? { nativeToolCalling: true } : {}),
+      ...(requestHasImages && Array.isArray(normalizedTools) && normalizedTools.length > 0
+        ? { visionWithTools: true }
+        : {})
+    });
 
     if (streamed) {
       let ttftMs = null;
