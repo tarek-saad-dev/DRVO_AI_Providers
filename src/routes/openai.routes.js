@@ -7,6 +7,7 @@ import {
 } from '../config/capabilities.js';
 import { detectSmartRole, ROLES } from '../config/roles.js';
 import { recordProviderMetric } from '../services/metrics.service.js';
+import { rankProvidersLatencyAware } from '../services/router.service.js';
 import {
   compileMessagesForDom,
   isSafetyRefusal,
@@ -235,6 +236,19 @@ router.post('/chat/completions', async (req, res, next) => {
       healthyCandidates = compatibleCandidates;
     }
 
+    // Latency-Aware Provider Routing: score compatible healthy providers by live P50/P95,
+    // success rate, queue wait, native tool/vision capabilities, role, and priority.
+    let routingDecisions = [];
+    if (selection.mode !== 'direct' && healthyCandidates.length > 1) {
+      const routed = rankProvidersLatencyAware(healthyCandidates, {
+        roleId: selection.roleId,
+        priority,
+        requirements: requestRequirements
+      });
+      healthyCandidates = routed.ranked;
+      routingDecisions = routed.decisions;
+    }
+
     if (healthyCandidates.length === 0) {
       return res.status(skippedIncompatible.length > 0 ? 422 : 503).json({
         error: {
@@ -402,6 +416,7 @@ router.post('/chat/completions', async (req, res, next) => {
               'X-DRVO-Model': resolvedModel,
               'X-DRVO-Transport': rawResult.transport || provider.transport || 'dom',
               'X-DRVO-Mode': selection.mode,
+              'X-DRVO-Router': selection.mode === 'direct' ? 'direct' : 'latency-aware',
               'X-DRVO-Session-Mode': sessionMode,
               'X-DRVO-Priority-Applied': `P${priority}`,
               'X-DRVO-Transport-Success': 'true',
@@ -455,6 +470,7 @@ router.post('/chat/completions', async (req, res, next) => {
         res.setHeader('X-DRVO-Model', resolvedModel);
         res.setHeader('X-DRVO-Transport', rawResult.transport || provider.transport || 'dom');
         res.setHeader('X-DRVO-Mode', selection.mode);
+        res.setHeader('X-DRVO-Router', selection.mode === 'direct' ? 'direct' : 'latency-aware');
         res.setHeader('X-DRVO-Session-Mode', sessionMode);
         res.setHeader('X-DRVO-Transport-Success', 'true');
         res.setHeader('X-DRVO-Protocol-Status', protocolStatus);
@@ -516,6 +532,7 @@ router.post('/chat/completions', async (req, res, next) => {
             signatureTrace: rawResult.signatureTrace || null,
             requirements: requestRequirements,
             skippedIncompatible,
+            routing: routingDecisions,
             attempts: [...attempts, { provider: provider.name, ok: true, protocolStatus }]
           }
         });

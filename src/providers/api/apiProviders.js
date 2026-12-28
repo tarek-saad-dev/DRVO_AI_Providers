@@ -21,7 +21,7 @@ export function buildApiProviders() {
           model: payload.model || env.groqModel,
           supportsImages: false,
           autoDiscoverModelOn404: true,
-          fallbackModelsOn429: ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'openai/gpt-oss-120b']
+          fallbackModelsOn429: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'llama-3.1-8b-instant']
         })
     },
     cerebras: {
@@ -52,7 +52,8 @@ export function buildApiProviders() {
           apiKey: env.geminiApiKey,
           ...payload,
           model: payload.model || env.geminiModel,
-          supportsImages: true
+          supportsImages: true,
+          fallbackModelsOn429: ['gemini-2.5-flash-lite', 'gemini-2.0-flash']
         })
     },
     openrouter: {
